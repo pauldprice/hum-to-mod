@@ -74,6 +74,20 @@ can be moved, heard and taken out, and light up as they go by. ENTER saves a cop
 From `--fix 5` up, `listen.place_sung` weighs three things together: how late the singer is, how that wanders from phrase to phrase, and how syncopated the tune is. A tune sung plainly
 on the beat uses the simpler `place`; so does guitar. `python -m tests.timing_bench -v` measures it on the player's own takes of tunes everybody knows.
 
+## The web page: `./hum web`
+
+Serves a page on this computer only (`--port`, `--no-open`) and opens it. Songs as a picture of their notes, to play, loop, mute by track, compare by version, star and note; idea mode; noodle mode. Recording, sound and
+files are handled by the same code as the commands, so the page needs no permission for the mic. More screens (singing over a song, beats, the drum grid) are still only in the terminal.
+
+The player and the agent work side by side. For the agent:
+- `./hum web listen` prints one line for everything the player says (`SAYS:`) or does (`DID:`) there, from where the last listening stopped. Keep it running in the background and act on each line; the page shows "Listening" meanwhile.
+  `--once` only prints what is new. A message says what it is about: the song's file, the stretch the player marked (seconds, and positions and rows), and the muted tracks.
+- `./hum web say "..."` answers on the page. `./hum web show NAME --play --at 65 --version 2` opens a library entry there.
+- New versions (`./hum lib set NAME --file ...`) show up by themselves, and play on from the same moment.
+- After `DID: made ideas` with `unknown` words: these are words the tool does not know. Work out what they mean and make a set with `--mode`, `--bpm`, `--groove` and so on.
+
+`humtool/web.py` is the server (nothing but Python's own library), `humtool/page/` the page (plain HTML, CSS and JavaScript, no build step). Requests from other web sites are refused.
+
 ## Noodling: `./hum noodle`
 
 For playing a piece, or a few measures of it, over and over with no click, no bars and no fixed length. SPACE starts and stops; then the tool works out the tune, plays it back tidied, and marks the spots it is not sure of (`?`), where the player can choose what they meant. SPACE again adds more playing to what it has.

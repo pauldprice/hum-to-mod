@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>hum-to-mod</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="shelf">
+  <h1>hum-to-mod</h1>
+  <input id="search" type="search" placeholder="Search" aria-label="Search the library">
+  <nav id="kinds" aria-label="Shelves"></nav>
+  <ul id="entries"></ul>
+</aside>
+
+<main>
+  <section id="stage" aria-label="Song">
+    <header>
+      <button id="star" class="quiet" title="Star" aria-label="Star" hidden>☆</button>
+      <h2 id="title">Pick a song on the left</h2>
+      <p id="facts"></p>
+      <select id="version" aria-label="Version" hidden></select>
+    </header>
+    <div id="score">
+      <div id="voices"></div>
+      <div id="paper">
+        <canvas id="notes"></canvas>
+        <div id="marked" hidden></div>
+        <div id="head" hidden></div>
+        <p id="tip" hidden></p>
+      </div>
+    </div>
+    <footer>
+      <button id="play" disabled>Play</button>
+      <output id="clock">0:00</output>
+      <button id="loop" class="quiet" aria-pressed="false" hidden>Loop this bit</button>
+      <button id="unmark" class="quiet" hidden>Clear</button>
+      <span id="hint">Click to jump. Drag to mark a bit, then ask about it. Click a track to mute it, double-click to hear it alone.</span>
+    </footer>
+  </section>
+
+  <nav id="tabs" role="tablist">
+    <button role="tab" data-tab="about" aria-selected="true">This song</button>
+    <button role="tab" data-tab="ideas" aria-selected="false">Ideas</button>
+    <button role="tab" data-tab="noodle" aria-selected="false">Noodle</button>
+  </nav>
+
+  <section id="about" class="tab">
+    <form id="noteform"><input id="note" placeholder="Write a note about this song" aria-label="Note" autocomplete="off"><button>Add note</button></form>
+    <div id="history"></div>
+  </section>
+
+  <section id="ideas" class="tab" hidden>
+    <form id="ideaform">
+      <input id="words" placeholder="rainy night, hopeful, driving, 90s" aria-label="Words for new ideas" autocomplete="off">
+      <select id="style" aria-label="Kind of idea"><option value="hit">Sung tune</option><option value="level">Game level</option><option value="both">Some of each</option></select>
+      <button id="make">Write four</button>
+    </form>
+    <div id="chips"></div>
+    <select id="sets" aria-label="Earlier ideas"></select>
+    <div id="cards"></div>
+  </section>
+
+  <section id="noodle" class="tab" hidden></section>
+</main>
+
+<aside id="talk">
+  <header><h2>Claude</h2><p id="there"></p></header>
+  <ol id="said"></ol>
+  <form id="sayform">
+    <p id="aboutwhat"></p>
+    <textarea id="say" rows="3" placeholder="Make the bass meaner here…" aria-label="Message to Claude"></textarea>
+    <button>Send</button>
+  </form>
+</aside>
+<div id="oops" role="alert" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -11,6 +11,7 @@ You make the noise; the tool works out which notes you meant, on which row of th
 
 | Command | You do | You get |
 |---|---|---|
+| `./hum web` | click around in the browser | your songs as pictures, ideas, noodling, and a place to talk to the agent |
 | `./hum take` | hum or sing a tune, or pick one on a guitar (`--guitar`), alone or over a song (`--over SONG.mod`) | the notes, cleaned up as much as you like |
 | `./hum noodle` | play something over and over, with no click, mistakes and all | the tune you were after, with its rhythm and tempo |
 | `./hum keys` | play the computer's keys or a MIDI keyboard over a loop | takes, in layers, as a song |

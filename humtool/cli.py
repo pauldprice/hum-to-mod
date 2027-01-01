@@ -629,8 +629,18 @@ def main():
     r.add_argument("--play", action="store_true", help="also play it to the user")
     reading_options(r, False)
     r.set_defaults(run=reread)
-    from . import library
+    from . import library, web
 
+    w = sub.add_parser("web", help="the web page, on this computer only: songs, ideas and noodling with a mouse, and a place to talk to the agent")
+    w.add_argument("what", nargs="?", choices=["serve", "listen", "say", "show"], default="serve", help="serve: start it (the usual). For the agent: listen prints what the user says and does there, say answers, show opens a library entry on the page")
+    w.add_argument("words", nargs="*", help="what to say, or the name of what to show")
+    w.add_argument("--port", type=int, default=web.PORT)
+    w.add_argument("--no-open", action="store_true", help="don't open a browser")
+    w.add_argument("--once", action="store_true", help="with listen: print what is new and stop")
+    w.add_argument("--version", type=int, default=0, help="with show: which version (0: the newest)")
+    w.add_argument("--at", type=float, default=0, help="with show: seconds into the song")
+    w.add_argument("--play", action="store_true", help="with show: start playing")
+    w.set_defaults(run=web.command)
     lib = sub.add_parser("lib", help="the music library: ideas, songs, projects, themes and voices, with notes")
     library.parser(lib)
     lib.set_defaults(run=library.command)
