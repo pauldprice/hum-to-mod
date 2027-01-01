@@ -50,7 +50,9 @@ MEANING = [
     ("swing jazz jazzy big-band", dict(fast=0.4, grooves=["swing"], sounds=["piano"], scales=["blues", "dorian", "major"])), ("waltz ballroom", dict(grooves=["waltz"])), ("jig irish celtic pirate pirates sailor shanty tavern", dict(fast=0.4, grooves=["jig"], scales=["dorian", "mixolydian", "major"])),
     ("march marching parade army soldier soldiers", dict(grooves=["march"], sounds=["organ", "piano"])), ("tango", dict(mode=-2, grooves=["tango"], sounds=["piano"], scales=["harmonic minor"])), ("blues bluesy", dict(mode=-1, grooves=["swing"], scales=["blues"])),
     ("level game dungeon platformer retro videogame", dict(level=1)), ("circus fair clown", dict(mode=0.8, fast=0.4, grooves=["waltz", "march"], sounds=["organ"], leads=["calliope", "tuba"])), ("ballad", dict(fast=-0.8, grooves=["ballad"])),
-    ("major", dict(mode=9)), ("minor", dict(mode=-9)), ("90s nineties 1990s", dict(tags=["1990"])), ("2000s aughts", dict(tags=["2000"])), ("2010s", dict(tags=["2010"])), ("2020s modern", dict(tags=["2020"])),
+    ("major", dict(mode=9)), ("minor", dict(mode=-9)), ("60s sixties 1960s", dict(mode=0.5, fast=0.3, grooves=["rock", "pop"], sounds=["organ", "piano"])),
+    ("70s seventies 1970s", dict(fast=0.1, grooves=["rock", "pop", "dance"], sounds=["electric piano", "organ"])),
+    ("80s eighties 1980s", dict(mode=0.6, fast=0.4, high=0.4, grooves=["rock", "dance", "pop"], sounds=["electric piano", "strings"], leads=["synth lead"])), ("90s nineties 1990s", dict(tags=["1990"])), ("2000s aughts", dict(tags=["2000"])), ("2010s", dict(tags=["2010"])), ("2020s modern", dict(tags=["2020"])),
 ]
 SMALL = set("a an the and or of in on at to for with like but very really song something some about my me i it is that feel feeling sound sounds music kind".split())
 
