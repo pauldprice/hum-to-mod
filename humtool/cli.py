@@ -636,6 +636,7 @@ def main():
     w.add_argument("words", nargs="*", help="what to say, or the name of what to show")
     w.add_argument("--port", type=int, default=web.PORT)
     w.add_argument("--no-open", action="store_true", help="don't open a browser")
+    w.add_argument("--needed", action="store_true", help="with listen: wait in silence until something needs the agent, print everything new, and stop")
     w.add_argument("--once", action="store_true", help="with listen: print what is new and stop")
     w.add_argument("--version", type=int, default=0, help="with show: which version (0: the newest)")
     w.add_argument("--at", type=float, default=0, help="with show: seconds into the song")

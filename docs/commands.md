@@ -80,7 +80,8 @@ Serves a page on this computer only (`--port`, `--no-open`) and opens it. Songs 
 files are handled by the same code as the commands, so the page needs no permission for the mic. More screens (singing over a song, beats, the drum grid) are still only in the terminal.
 
 The player and the agent work side by side. For the agent:
-- `./hum web listen` prints one line for everything the player says (`SAYS:`) or does (`DID:`) there, from where the last listening stopped. Keep it running in the background and act on each line; the page shows "Listening" meanwhile.
+- `./hum web listen` prints one line for everything the player says (`SAYS:`) or does (`DID:`) there, from where the last listening stopped. The page shows "Listening" meanwhile.
+  Best for an agent: run `./hum web listen --needed` in the background. It stays silent while the player renames, stars, copies and so on, which the page does by itself, and stops when something needs the agent: a message, idea words the tool does not know, or notes it was unsure of. It then prints that and everything before it. Start it again right away, then act.
   `--once` only prints what is new. A message says what it is about: the song's file, the stretch the player marked (seconds, and positions and rows), and the muted tracks.
 - `./hum web say "..."` answers on the page. `./hum web show NAME --play --at 65 --version 2` opens a library entry there.
 - New versions (`./hum lib set NAME --file ...`) show up by themselves, and play on from the same moment.

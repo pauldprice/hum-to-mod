@@ -718,21 +718,30 @@ def serve(port, open_page=True):
             Handler.studio.sounds.folder.cleanup()
 
 
-def listen(once=False):
-    """Prints what the player says and does on the page, one line each, from where the last listening stopped. While this runs the page shows that the agent is there."""
+def needs_agent(q):
+    """Whether this is for the agent to act on: a message, words for ideas that the tool does not know, or notes it was not sure of. The page and the library have dealt with all the rest."""
+    return q["who"] == "player" or q["who"] == "event" and bool(q.get("unknown") or q.get("unsure"))
+
+
+def listen(once=False, needed=False):
+    """Prints what the player says and does on the page, one line each, from where the last listening stopped. While this runs the page shows that the agent is there.
+    `needed`: wait in silence until something needs the agent, then print that with all that came before it, and stop. So an agent sleeps, at no cost, while the player clicks around."""
     mark, sign = desk() / "heard", desk() / "listening"
     at = int(mark.read_text()) if mark.exists() else 0
     try:
         while True:
             sign.touch()
             lines = talk()
-            for i, q in enumerate(lines[at:], at):
+            if needed and not any(map(needs_agent, lines[at:])):
+                time.sleep(0.5)
+                continue
+            for q in lines[at:]:
                 if q["who"] in ("player", "event"):
                     more = {k: v for k, v in q.items() if k not in ("who", "text", "when")}
                     print(("SAYS: " if q["who"] == "player" else "DID: ") + q["text"].replace("\n", " / ") + (f"  {json.dumps(more, ensure_ascii=False)}" if more else ""), flush=True)
             at = len(lines)
             mark.write_text(str(at))
-            if once:
+            if once or needed:
                 return
             time.sleep(0.5)
     except KeyboardInterrupt:
@@ -743,7 +752,7 @@ def listen(once=False):
 
 def command(args):
     if args.what == "listen":
-        listen(args.once)
+        listen(args.once, args.needed)
     elif args.what == "say":
         if not args.words:
             sys.exit("Say what?")

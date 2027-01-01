@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from contextlib import redirect_stdout
@@ -96,3 +97,14 @@ def test_the_agent_hears_each_thing_once(d):
     assert heard() == ['SAYS: Louder / please  {"about": {"title": "Test Song", "from": 1.5}}'] and heard() == []
     web.add_talk("event", "kept idea 1")
     assert heard() == ["DID: kept idea 1"] and not web.listening()
+
+    web.add_talk("event", "changed the sections of Test Song")
+    web.add_talk("event", "kept the noodle", unsure=[])
+    with redirect_stdout(io.StringIO()) as out:
+        waiting = threading.Thread(target=web.listen, kwargs={"needed": True})
+        waiting.start()
+        time.sleep(1.2)
+        assert waiting.is_alive() and not out.getvalue()  # nothing in this needs the agent
+        web.add_talk("player", "Slower")
+        waiting.join(5)
+    assert not waiting.is_alive() and [q[:12] for q in out.getvalue().splitlines()] == ["DID: changed", "DID: kept th", "SAYS: Slower"] and heard() == []
