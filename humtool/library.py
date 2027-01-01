@@ -160,6 +160,15 @@ def add_version(entry, path, text="", copy=False):
     entry |= {"bpm": rows[0][5] * 24 / (rows[0][4] * 4), "seconds": round(seconds), "tracks": mod.voices(data), "sounds": sounds(data)}
 
 
+def duplicate(entry, path, title):
+    """A new song that starts from this file, with a file of its own, so that nothing done to it reaches the first one.
+    It belongs to no project and is not finished: that was said of the first one."""
+    new = add("song", title, key=entry.get("key"), tags=[t for t in entry.get("tags", []) if t != "star"], related=[entry["name"]], parts=[list(q) for q in entry.get("parts", [])])
+    add_version(new, path, f"A copy of {entry['title']} ({Path(path).name}).", copy=True)
+    save(new)
+    return new
+
+
 def parts(entry, path):
     """The sections of a song, in order: [{"name", "named", "position", "row", "at", "end"}] in seconds. The player's own names if they gave any;
     else a section begins where the mood changes, or in a song without moods at each place in the order list. Places that this version no longer has are left out."""
@@ -175,6 +184,7 @@ def parts(entry, path):
         starts = [(m["position"], m["row"]) for m in t] if t else [(r[0], r[2]) for i, r in enumerate(rows) if not i or rows[i - 1][0] != r[0]]
         if (rows[0][0], rows[0][2]) not in starts:
             starts.insert(0, (rows[0][0], rows[0][2]))
+        starts = [k for i, k in enumerate(starts) if not i or when[k] - when[starts[0]] >= 1]  # a mood that is set just after the start is no second section
         found = [(when[k], *k, f"Part {i}") for i, k in enumerate(starts, 1)]
     return [{"name": name, "named": bool(own), "position": p, "row": r, "at": round(at, 3), "end": round(after, 3)} for (at, p, r, name), after in zip(found, [*(q[0] for q in found[1:]), seconds])]
 
@@ -533,6 +543,9 @@ def parser(p):
     p = sub.add_parser("sections", help="the sections of a song, by name; they are apart from its moods, and stay with its next versions")
     p.add_argument("name")
     p.add_argument("--set", nargs="+", metavar='"M:SS NAME"', help='all sections anew, by where they start: "0:00 Intro" "0:37.2 Verse"; each goes to the nearest row')
+    p = sub.add_parser("copy", help="a new song that starts as a copy of this one, to change freely")
+    p.add_argument("name")
+    p.add_argument("title")
     sub.add_parser("check", help="look for files that are gone or changed")
 
 
@@ -568,7 +581,7 @@ def alone():
 
 
 def command(args):
-    with alone() if args.what in ("add", "set", "note", "finish", "sections") else nullcontext():
+    with alone() if args.what in ("add", "set", "note", "finish", "sections", "copy") else nullcontext():
         run(args)
 
 
@@ -603,6 +616,12 @@ def run(args):
         elif args.what == "find":
             found = find(args.words, args.kind, args.stage, args.project, args.tag, args.key, args.bpm)
             print("\n".join(f"{e['kind']:8}{line(e)}" + (f"\n          {hint[:160]}" if hint else "") for e, hint in found) or "Nothing found.")
+        elif args.what == "copy":
+            e = get(args.name)
+            if not (path := current(e)):
+                raise ValueError(f"{e['title']} has nothing to play yet")
+            new = duplicate(e, path, args.title)
+            print(f"{new['title']} ({new['name']}): {new['versions'][0]['file']}")
         elif args.what == "sections":
             e = get(args.name)
             if not (path := current(e)):

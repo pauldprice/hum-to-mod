@@ -86,7 +86,11 @@ The player and the agent work side by side. For the agent:
 - New versions (`./hum lib set NAME --file ...`) show up by themselves, and play on from the same moment.
 - After `DID: made ideas` with `unknown` words: these are words the tool does not know. Work out what they mean and make a set with `--mode`, `--bpm`, `--groove` and so on.
 
-**Sections.** The strip above the notes shows the song's sections. Their names are the player's own and have nothing to do with the moods, which stay in the thin line below. Click one to select it from start to end, then loop it, rename it (or double-click), split it, join it to the one before, or noodle over it; the arrow keys step through them. A dragged mark can become a section too. Until somebody names them, they begin where the mood changes, or else at each place in the order list, as "Part 1", "Part 2". Names belong to the song and stay with its next versions. From the command line:
+**Sections.** The strip above the notes shows the song's sections. Their names are the player's own and have nothing to do with the moods, which stay in the thin line below. Click one to select it from start to end, then loop it, rename it (or double-click), split it, join it to the one before, or noodle over it; the arrow keys step through them. A dragged mark can become a section too. Until somebody names them, they begin where the mood changes, or else at each place in the order list, as "Part 1", "Part 2". Names belong to the song and stay with its next versions. 
+
+**Starting something new.** "Start something new" offers ideas from words, noodling, or a copy of the open song. "Make a copy" makes a new song with a file of its own; the first one stays as it is, and the copy is in no project. A part played over a section can also be kept in a copy. Double-click a title to rename the song. `./hum lib copy NAME "NEW TITLE"` does the same.
+
+From the command line:
 - `./hum lib sections NAME` lists them; `./hum lib sections NAME --set "0:00 Intro" "0:37.2 Verse"` sets all of them anew. Look first, so as not to undo the player's own names. A project's `soundtrack.json` lists named ones as `parts`.
 
 **Noodling over a section** (`humtool/jam.py`): after a bar to lead in, the section goes round and round without the muted tracks. What most rounds agree on is what the player meant; each round can be picked as well. The part goes on a free track, or in place of one the player chooses, only in that section, as the song's next version. The tempo must not change inside the section.

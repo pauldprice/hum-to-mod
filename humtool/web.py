@@ -348,7 +348,10 @@ class Noodling:
         (b.folder / "outcome.json").write_text(json.dumps(out))
         said = f"The player's own part on {out['result']['sounds'][0]['name']} over {where}" + (f", in place of track {', '.join(map(str, replace))}" if replace else "") + "."
         with library.alone():
-            if b.ask.get("entry"):
+            if b.ask.get("entry") and ask.get("copy"):
+                first = library.get(b.ask["entry"])
+                e = library.duplicate(first, b.ask["over"], free(f"{first['title']} copy"))
+            elif b.ask.get("entry"):
                 e = library.get(b.ask["entry"])
                 if not e.get("versions"):  # an idea kept as a clip: the clip is where it began
                     library.add_version(e, library.current(e), "As it was kept.")
@@ -524,6 +527,11 @@ class Studio:
             elif what == "note" and text:
                 library.note(e, text + (f" ({ask['where']})" if ask.get("where") else ""), own=True)
                 add_talk("event", f'noted on {e["title"]}: "{text}"', ref=f"lib:{e['name']}:0")
+            elif what == "copy":
+                new = library.duplicate(e, find(str(ask["ref"]))[0], free(f"{e['title']} copy"))
+                add_talk("event", f"made a copy of {e['title']} to play with", ref=f"lib:{new['name']}:0")
+                self.tell("library", None)
+                return {"name": new["name"]}
             elif what == "sections":
                 path, new = find(str(ask["ref"]))[0], [[int(p), int(r), str(name)] for p, r, name in ask["sections"]]
                 if len(new) > 100:

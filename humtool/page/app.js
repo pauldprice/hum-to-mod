@@ -67,6 +67,7 @@ const drawStage = () => {
   $('title').textContent = s.title;
   $('facts').textContent = [s.stage, s.key, `${Math.round(s.bpm)} BPM`, clock(s.seconds)].filter(Boolean).join(', ');
   $('star').hidden = !s.entry; $('star').textContent = s.star ? '★' : '☆';
+  $('copy').hidden = !s.entry; $('title').title = s.entry ? 'Double-click to rename' : '';
   $('version').hidden = !(s.versions?.length > 1);
   $('version').replaceChildren(...(s.versions || []).map(v => h('option', {value: v.n, selected: v.n === s.version}, `Version ${v.n}: ${v.file}`)));
   $('voices').replaceChildren(...s.voices.map((v, i) => {
@@ -200,6 +201,34 @@ $('unmark').onclick = () => mark(null, null);
 const toggle = () => { if (!now.song) return; sound.paused ? sound.play().catch(() => {}) : sound.pause(); };
 $('play').onclick = toggle;
 $('version').onchange = e => open(`lib:${now.song.entry}:${e.target.value}`, {play: !sound.paused, at: sound.currentTime, keep: true});
+const nameSong = () => {
+  const s = now.song, box = $('newtitle'); if (!s?.entry || !box.hidden) return;
+  box.value = s.title; box.hidden = false; $('title').hidden = true; box.focus(); box.select();
+  const end = keep => {
+    if (box.hidden) return; box.hidden = true; $('title').hidden = false;
+    const text = box.value.trim(); if (!keep || !text || text === s.title) return;
+    s.title = text; if (now.song === s) drawStage();
+    quietly(() => call('/api/change', {name: s.entry, do: 'rename', text}))();
+  };
+  box.onkeydown = e => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); };
+  box.onblur = () => end(true);
+};
+$('title').ondblclick = nameSong;
+const copySong = quietly(async () => {
+  const s = now.song; if (!s?.entry) return oops('Pick a song from the library first.');
+  sound.pause(); document.body.inert = true; $('title').textContent = 'Making a copy…';  // nothing may land on the first one meanwhile
+  let done = false;
+  try { const made = await call('/api/change', {name: s.entry, ref: s.ref, do: 'copy'}); show('about'); await open(`lib:${made.name}:0`); done = now.song?.entry === made.name; }
+  finally { document.body.inert = false; drawStage(); }
+  if (done) nameSong();
+});
+$('copy').onclick = copySong;
+const ways = on => { $('ways').hidden = !on; $('new').setAttribute('aria-expanded', on); $('waycopy').disabled = !now.song?.entry; };
+$('new').onclick = () => ways($('ways').hidden);
+$('ways').onclick = e => {
+  const way = e.target.closest('button')?.dataset.way; if (!way) return; ways(false);
+  if (way === 'copy') copySong(); else { show(way); if (way === 'ideas') $('words').focus(); }
+};
 $('star').onclick = quietly(async () => { await call('/api/change', {name: now.song.entry, do: 'star'}); now.song.star = !now.song.star; drawStage(); });
 const tick = () => {
   if (now.song) {
@@ -279,9 +308,10 @@ const drawNoodle = () => {
   const live = nood.mode === 'recording', quick = JSON.stringify({...nood, seconds: 0, heard: 0, level: 0, down: 0, jam: nood.jam && {...nood.jam, round: 0, through: 0}});
   if (quick !== shape || !$('noodle').firstChild) {
     if (document.activeElement?.closest('#noodle')?.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && nood.open) { /* keep what is being typed */ }
-    const typed = $('keepname')?.value || '', chosen = $('where')?.value;
+    const typed = $('keepname')?.value || '', chosen = $('where')?.value, kept = $('as')?.value;
     shape = quick; $('noodle').replaceChildren(...build());
     if ($('keepname')) $('keepname').value = typed;
+    if ($('as') && kept) $('as').value = kept;
     if ($('where') && chosen !== undefined) $('where').value = chosen;
     roll();
   }
@@ -318,7 +348,8 @@ const keepJam = s => {  // where the part goes: on a free track, or in place of 
   const mine = now.song && now.song.ref === s.jam.ref, names = mine ? now.song.voices : [];
   const where = h('select', {id: 'where', 'aria-label': 'Where it goes'}, s.jam.free ? h('option', {value: ''}, 'On a free track') : h('option', {value: ''}, 'Choose a track to replace'), ...names.map(v => h('option', {value: v.voice, selected: now.muted.has(v.voice) && now.muted.size === 1}, `Instead of ${v.sounds[0].split(': ')[0]} (track ${v.voice})`)),
     now.muted.size > 1 && mine ? h('option', {value: [...now.muted].join(','), selected: true}, 'Instead of all the muted tracks') : null);
-  return h('form', {onsubmit: e => { e.preventDefault(); if (!s.jam.free && !where.value) return oops('Every track is busy in this section. Choose which one your part should replace.'); noodle('keep', {replace: where.value ? where.value.split(',').map(Number) : []}); }}, where, h('button', {}, 'Put it in the song'));
+  const as = h('select', {id: 'as', 'aria-label': 'Save it as'}, h('option', {value: ''}, 'In this song, as a new version'), s.jam.ref?.startsWith('lib:') ? h('option', {value: 'copy'}, 'In a copy, as a new song') : null);
+  return h('form', {onsubmit: e => { e.preventDefault(); if (!s.jam.free && !where.value) return oops('Every track is busy in this section. Choose which one your part should replace.'); noodle('keep', {copy: as.value === 'copy', replace: where.value ? where.value.split(',').map(Number) : []}); }}, where, as, h('button', {}, 'Put it in the song'));
 };
 const roll = () => {
   const c = $('roll'), t = nood.tune; if (!c || !t) return;

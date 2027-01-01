@@ -5,6 +5,8 @@ import json
 import re
 import subprocess
 import tempfile
+from copy import deepcopy
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -73,10 +75,13 @@ def marks(data):
 def triggers(path, names=MOODS):
     """What the song tells a game, and where a game can jump to:
     moods [{at, mood, position, row}], hits [{at, hit, position, row}] (effect 8xx, silent: hit 1 to 255, each time it plays), bar (rows in a bar, if @bar says so), sections {name: {position, seconds, ends, moods}}, and whether and where it loops."""
-    data = Path(path).read_bytes()
+    return deepcopy(_triggers(Path(path).read_bytes(), tuple(names)))
 
+
+@lru_cache(maxsize=64)  # by what is in the file, so a changed song is read anew
+def _triggers(data, names):
     def follow(start):
-        rows, seconds = timeline(path, start)
+        rows, seconds = _timeline(data, start)
         moods, hits, now = [], [], None
         for pos, pattern, row, at, *_ in rows:
             for v in range(1, voices(data) + 1):
@@ -110,7 +115,12 @@ def triggers(path, names=MOODS):
 
 def timeline(path, start=0):
     """Every row as played, from an order position: (order position, pattern, row, start in seconds, speed, bpm)."""
-    data = Path(path).read_bytes()
+    rows, seconds = _timeline(Path(path).read_bytes(), start)
+    return list(rows), seconds
+
+
+@lru_cache(maxsize=128)
+def _timeline(data, start):
     count = voices(data)
     length, orders = data[950], data[952:1080]
     speed, bpm, now, out, seen = 6, 125, 0.0, [], set()

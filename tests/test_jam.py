@@ -98,6 +98,7 @@ def test_sections_have_names_of_their_own(d):
     a_song(d)
     e, path = library.get("test-song"), d / "song.mod"
     first = library.parts(e, path)
+    assert first[0]["end"] >= 1
     assert first[0]["name"] == "Part 1" and first[0]["at"] == 0 and all(a["end"] == b["at"] for a, b in zip(first, first[1:])) and not first[0]["named"]
     library.save(library.set_parts(e, path, [[1, 0, "  The   Chorus "], [1, 32, ""]]))
     got = library.parts(library.get("test-song"), path)
@@ -108,3 +109,15 @@ def test_sections_have_names_of_their_own(d):
     except ValueError:
         pass
     assert "parts" not in library.set_parts(e, path, [])
+
+
+@scratch
+def test_a_copy_leaves_the_first_alone(d):
+    a_song(d)
+    e = library.get("test-song")
+    library.save(library.set_parts(e, d / "song.mod", [[0, 0, "Intro"]]))
+    before, e = (library.folder(e) / "info.json").read_bytes(), library.get("test-song")
+    new = library.duplicate(e, d / "song.mod", "My copy")
+    assert library.current(new) != d / "song.mod" and library.current(new).read_bytes() == (d / "song.mod").read_bytes()
+    library.save(library.set_parts(new, library.current(new), [[1, 0, "Other"]]))
+    assert (library.folder(e) / "info.json").read_bytes() == before and not new.get("projects") and new["stage"] == "in progress"

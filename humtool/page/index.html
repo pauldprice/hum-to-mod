@@ -10,6 +10,12 @@
 <body>
 <aside id="shelf">
   <h1>hum-to-mod</h1>
+  <button id="new" aria-expanded="false" aria-controls="ways">Start something new</button>
+  <div id="ways" hidden>
+    <button data-way="ideas">From a few words<small>Four short songs to pick from</small></button>
+    <button data-way="noodle">By noodling<small>Play or sing, and keep the tune</small></button>
+    <button data-way="copy" id="waycopy">From a copy of this song<small>The first one stays as it is</small></button>
+  </div>
   <input id="search" type="search" placeholder="Search" aria-label="Search the library">
   <nav id="kinds" aria-label="Shelves"></nav>
   <ul id="entries"></ul>
@@ -20,7 +26,9 @@
     <header>
       <button id="star" class="quiet" title="Star" aria-label="Star" hidden>☆</button>
       <h2 id="title">Pick a song on the left</h2>
+      <input id="newtitle" maxlength="60" aria-label="Name of this song" hidden>
       <p id="facts"></p>
+      <button id="copy" class="quiet" title="Make a new song from this one. This one stays as it is." hidden>Make a copy</button>
       <select id="version" aria-label="Version" hidden></select>
     </header>
     <div id="score">

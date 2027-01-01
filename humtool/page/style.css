@@ -97,3 +97,5 @@ main{display:flex;flex-direction:column;overflow-y:auto}
 body[data-tab=noodle] #stage{display:none}body[data-tab=ideas] #score{height:200px}
 #rounds{display:flex;gap:4px;height:14px;margin:4px 0 14px;max-width:560px}#rounds i{flex:1;background:var(--line);border-radius:4px;overflow:hidden}#rounds i::after{content:"";display:block;height:100%;width:var(--w,0%);background:var(--go)}
 #chosen{font-weight:600;color:var(--shelf)}#chosen:empty{display:none}
+#shelf #new{background:var(--shelfink);color:#fff}#ways{display:grid;gap:6px}#ways[hidden]{display:none}#ways button{background:#fff;color:#2b0f30;border:0;text-align:left}#ways small{display:block;font-weight:400;opacity:.75}#ways button:disabled{opacity:.5}
+#newtitle{font-size:26px;font-weight:800;background:#fff;color:#2b0f30;border:0;max-width:420px}
