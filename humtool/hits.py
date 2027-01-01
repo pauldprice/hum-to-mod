@@ -175,10 +175,10 @@ def hash_of(run):
     return hashlib.md5(repr(run).encode()).hexdigest()[:10]
 
 
-def train():
-    hits, old = sections(), old_loops()
+def learn(hits, old):
+    """Everything idea mode looks up, from tunes (as `sections` gives them) and chord loops."""
     loops, fits = weigh(hits, old)
-    model = {"about": "Statistics of hit songs, made by humtool/hits.py", "songs": len({h["song"] for h in hits}), "sections": len(hits), "older songs": sum(1 for _ in (DATA / "salami").rglob("salami_chords.txt")), "loops": loops, "fit": fits}
+    model = {"about": "Statistics of hit songs, made by humtool/hits.py", "songs": len({h["song"] for h in hits}), "sections": len(hits), "older songs": sum(1 for _ in (DATA / "salami").rglob("salami_chords.txt")) if (DATA / "salami").exists() else 0, "loops": loops, "fit": fits}
     rhythm, forms, steps, first, last, numbers = {}, {}, {}, {}, {}, {}
     for h in hits:
         kind = h["kind"]
@@ -211,6 +211,11 @@ def train():
     model["lift"] = [round(float(q), 2) for q in np.percentile(lift, [25, 50, 75])]
     model["tempo"] = {m: [round(float(q)) for q in np.percentile([h["bpm"] for h in hits if h["mode"] == m], [10, 25, 50, 75, 90])] for m in ("major", "minor")}
     model["known"] = sorted(set().union(*(grams(h["bars"]) for h in hits)))
+    return model
+
+
+def train():
+    model = learn(sections(), old_loops())
     MODEL.write_text(json.dumps(model, separators=(",", ":")))
     return model
 

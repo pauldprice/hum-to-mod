@@ -5,7 +5,6 @@ import unittest
 from concurrent.futures import ProcessPoolExecutor
 
 from tests import test_chords, test_ideas, test_keyboard, test_noodle, test_marker, test_library, test_pluck, test_drums, test_listen, test_perc, test_sections, test_shelf, test_steps
-from tests.needs import needs
 
 try:
     from tests import own  # tests on the player's own music, not in the download
@@ -17,8 +16,6 @@ TESTS = {n: f for m in (test_listen, test_drums, test_chords, test_pluck, test_p
 
 def one(name):
     try:
-        if TESTS[name].__module__ == "tests.test_ideas":
-            needs("humtool/hits.json")
         TESTS[name]()
         return name, None
     except unittest.SkipTest as e:

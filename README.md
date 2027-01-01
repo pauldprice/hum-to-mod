@@ -17,7 +17,7 @@ You make the noise; the tool works out which notes you meant, on which row of th
 | `./hum beat` | beatbox | a drum loop |
 | `./hum sequence` | place hits on a grid, or beatbox just low and high | a drum loop |
 | `./hum chords` | strum a guitar over a beat | the chords, and a song with them in it |
-| `./hum ideas "rainy night, hopeful"` | type a few words | four short songs to hear, mix and keep (needs data that is not included, see [docs](docs/commands.md)) |
+| `./hum ideas "rainy night, hopeful"` | type a few words | four short songs to hear, mix and keep |
 | `./hum library` | look around | all your songs, ideas and themes, with notes |
 | `./hum triggers SONG.mod` | tap along | silent marks in the song that a game can follow |
 
@@ -45,6 +45,11 @@ only what `.gitignore` names is ever shared.
 ## Tests
 
 `uv run python run_tests.py`. Tests that need songs or data of one's own are skipped.
+
+## Thanks
+
+Idea mode learned from [OpenEWLD](https://github.com/00sapo/OpenEWLD) by Federico Simonetta and the
+[McGill Billboard](https://ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset)/) chord charts. Only counts and averages are included, no songs.
 
 ## License
 

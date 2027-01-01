@@ -1,6 +1,7 @@
 """Idea mode: a few words in, a few short songs out (a verse and a chorus each), written with the statistics of hit songs in hits.json.
 Many tunes are written for each idea, compared with the hits in numbers, and only the best is kept; one that shares a run of notes with a hit is thrown away."""
 import json
+import os
 import re
 import tempfile
 from pathlib import Path
@@ -55,10 +56,10 @@ SMALL = set("a an the and or of in on at to for with like but very really song s
 
 
 def model(cache={}):
+    """The statistics: hits.json if it was made on this computer, else open.json, which comes with the tool. HUM_MODEL picks another file."""
     if not cache:
-        if not hits.MODEL.exists():
-            raise SystemExit("Idea mode needs humtool/hits.json, which is not part of the download. docs/commands.md, under Idea mode, says how to make it.")
-        cache.update(json.loads(hits.MODEL.read_text()))
+        file = Path(os.environ.get("HUM_MODEL") or (hits.MODEL if hits.MODEL.exists() else hits.MODEL.with_name("open.json")))
+        cache.update(json.loads(file.read_text()))
         cache["known"] = set(cache["known"])
     return cache
 
