@@ -1,0 +1,25 @@
+# Nothing is shared unless it is named here: recordings, songs and notes are private.
+/*
+!/.gitignore
+!/README.md
+!/docs/
+!/hum
+!/humtool/
+!/tests/
+!/pyproject.toml
+!/uv.lock
+!/run_tests.py
+__pycache__/
+# made from collections that may not be shared
+/humtool/hits.json
+/docs/*
+!/docs/commands.md
+# sound and songs, wherever they end up
+*.wav
+*.mod
+*.npz
+*.zip
+*.tar.gz
+# tests on the player's own music
+/tests/own.py
+/tests/library_end_to_end.py

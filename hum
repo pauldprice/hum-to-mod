@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs the tool from anywhere: /path/to/hum-to-mod/hum take --bpm 125
+here=$(dirname "$(readlink -f "$0")")
+export PYTHONPATH="$here"
+exec uv run -q --project "$here" python -m humtool "$@"

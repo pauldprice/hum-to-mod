@@ -1,0 +1,9 @@
+[project]
+name = "humtool"
+version = "0.1.0"
+description = "Hum a tune, get tracker-ready clues for a composing agent"
+requires-python = ">=3.12"
+dependencies = ["numpy", "swift-f0", "soxr"]
+
+[tool.uv]
+package = false
