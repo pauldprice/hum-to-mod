@@ -160,6 +160,39 @@ def add_version(entry, path, text="", copy=False):
     entry |= {"bpm": rows[0][5] * 24 / (rows[0][4] * 4), "seconds": round(seconds), "tracks": mod.voices(data), "sounds": sounds(data)}
 
 
+def parts(entry, path):
+    """The sections of a song, in order: [{"name", "named", "position", "row", "at", "end"}] in seconds. The player's own names if they gave any;
+    else a section begins where the mood changes, or in a song without moods at each place in the order list. Places that this version no longer has are left out."""
+    rows, seconds = mod.timeline(path)
+    when = {(r[0], r[2]): r[3] for r in rows}
+    own = [q for q in (entry or {}).get("parts", []) if (q[0], q[1]) in when]
+    if own:
+        found = sorted((when[p, r], p, r, name) for p, r, name in own)
+        if found[0][0] > 0:
+            found.insert(0, (0.0, *next(k for k, t in when.items() if t == 0), "Start"))
+    else:
+        t = mod.triggers(path)["moods"]
+        starts = [(m["position"], m["row"]) for m in t] if t else [(r[0], r[2]) for i, r in enumerate(rows) if not i or rows[i - 1][0] != r[0]]
+        if (rows[0][0], rows[0][2]) not in starts:
+            starts.insert(0, (rows[0][0], rows[0][2]))
+        found = [(when[k], *k, f"Part {i}") for i, k in enumerate(starts, 1)]
+    return [{"name": name, "named": bool(own), "position": p, "row": r, "at": round(at, 3), "end": round(after, 3)} for (at, p, r, name), after in zip(found, [*(q[0] for q in found[1:]), seconds])]
+
+
+def set_parts(entry, path, new):
+    """Names and places of all sections, [[position, row, name]]; an empty list goes back to the tool's own. They belong to the song, and stay with its next versions."""
+    there, clean = {(r[0], r[2]) for r in mod.timeline(path)[0]}, {}
+    for p, r, name in new:
+        if (int(p), int(r)) not in there:
+            raise ValueError(f"The song does not come past position {p}, row {r}.")
+        clean[int(p), int(r)] = " ".join(str(name).split())[:40] or "Section"
+    if clean:
+        entry["parts"] = [[p, r, name] for (p, r), name in sorted(clean.items())]
+    else:
+        entry.pop("parts", None)
+    return entry
+
+
 def current(entry):
     """The file to play or work on."""
     if entry.get("versions"):
@@ -329,6 +362,8 @@ def show(e, deep=True):
         out += ["", "Triggers for the game:"] + [f"- mood {m['mood']} at {m['at']:.1f} s (position {m['position']}, row {m['row']})" for m in t["moods"]]
         out += [f"- hit {h['hit']} ({mod.HITS.get(h['hit'], 'no name yet')}) at {h['at']:.1f} s (position {h['position']}, row {h['row']})" for h in t.get("hits", [])]
         out += [f"- section {n}: position {s['position']}, {s['seconds']:.1f} s, " + ("then it ends" if s["ends"] else "then the song goes on") for n, s in t["sections"].items()]
+    if e.get("parts") and (path := current(e)) and path.exists():
+        out += ["", "Sections:"] + [f"- {q['name']}: {q['at']:.1f} to {q['end']:.1f} s (from position {q['position']}, row {q['row']})" for q in parts(e, path)]
     if e.get("masters"):
         out.append("Finished files: " + ", ".join(e["masters"]))
     if text := notes(e).split("\n", 1)[-1].strip():
@@ -373,6 +408,7 @@ def soundtrack(project):
             data, t = path.read_bytes(), mod.triggers(path)
             one |= {"file": str(path), "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "tracks": mod.voices(data), "seconds": t["seconds"], "loops": t["loops"], "loopFrom": t.get("loop_from"),
                     "bpm": e["bpm"], "rowsPerBeat": 4, "moods": [{"name": m["mood"], "at": m["at"], "order": m["position"], "row": m["row"]} for m in t["moods"]],
+                    "parts": [{"name": q["name"], "at": q["at"], "order": q["position"], "row": q["row"]} for q in parts(e, path) if q["named"]],
                     "hits": [{"cue": h["hit"], "at": h["at"], "order": h["position"], "row": h["row"]} for h in t["hits"]], "barRows": t.get("bar", 16),
                     "sections": {n: {"order": q["position"], "seconds": q["seconds"], "ends": "stop" if q["ends"] else "loop", "hits": [{"cue": h["hit"], "at": h["at"], "order": h["position"], "row": h["row"]} for h in q["hits"]]} for n, q in t["sections"].items()}}
         songs.append(one)
@@ -494,6 +530,9 @@ def parser(p):
         one.add_argument("name")
         if k == "play":
             one.add_argument("--seconds", type=float, help="only this much of it")
+    p = sub.add_parser("sections", help="the sections of a song, by name; they are apart from its moods, and stay with its next versions")
+    p.add_argument("name")
+    p.add_argument("--set", nargs="+", metavar='"M:SS NAME"', help='all sections anew, by where they start: "0:00 Intro" "0:37.2 Verse"; each goes to the nearest row')
     sub.add_parser("check", help="look for files that are gone or changed")
 
 
@@ -529,7 +568,7 @@ def alone():
 
 
 def command(args):
-    with alone() if args.what in ("add", "set", "note", "finish") else nullcontext():
+    with alone() if args.what in ("add", "set", "note", "finish", "sections") else nullcontext():
         run(args)
 
 
@@ -564,6 +603,20 @@ def run(args):
         elif args.what == "find":
             found = find(args.words, args.kind, args.stage, args.project, args.tag, args.key, args.bpm)
             print("\n".join(f"{e['kind']:8}{line(e)}" + (f"\n          {hint[:160]}" if hint else "") for e, hint in found) or "Nothing found.")
+        elif args.what == "sections":
+            e = get(args.name)
+            if not (path := current(e)):
+                raise ValueError(f"{e['title']} has nothing to play yet")
+            if args.set:
+                rows, new = mod.timeline(path)[0], []
+                for text in args.set:
+                    found = re.fullmatch(r"(\d+):(\d+(?:\.\d+)?)\s+(.+)", text.strip())
+                    if not found:
+                        raise ValueError(f'say where it starts and its name, like "0:37 Verse", not {text!r}')
+                    near = min(rows, key=lambda r: abs(r[3] - 60 * int(found[1]) - float(found[2])))
+                    new.append([near[0], near[2], found[3]])
+                save(set_parts(e, path, new))
+            print("\n".join(f"{int(q['at']) // 60}:{q['at'] % 60:04.1f}  position {q['position']:2}, row {q['row']:2}  {q['name']}" for q in parts(e, path)) + ("" if e.get("parts") else "\n(The tool's own; nobody named them yet.)"))
         elif args.what == "show":
             print(show(get(args.name)))
         elif args.what == "play":

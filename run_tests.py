@@ -4,14 +4,14 @@ import traceback
 import unittest
 from concurrent.futures import ProcessPoolExecutor
 
-from tests import test_chords, test_ideas, test_keyboard, test_noodle, test_marker, test_library, test_pluck, test_drums, test_listen, test_perc, test_sections, test_shelf, test_steps, test_web
+from tests import test_chords, test_ideas, test_keyboard, test_noodle, test_marker, test_library, test_pluck, test_drums, test_listen, test_perc, test_sections, test_shelf, test_steps, test_web, test_jam
 
 try:
     from tests import own  # tests on the player's own music, not in the download
 except ImportError:
     own = None
 
-TESTS = {n: f for m in (test_listen, test_drums, test_chords, test_pluck, test_perc, test_sections, test_steps, test_library, test_keyboard, test_marker, test_shelf, test_ideas, test_noodle, test_web, own) if m for n, f in vars(m).items() if n.startswith("test_")}
+TESTS = {n: f for m in (test_listen, test_drums, test_chords, test_pluck, test_perc, test_sections, test_steps, test_library, test_keyboard, test_marker, test_shelf, test_ideas, test_noodle, test_web, test_jam, own) if m for n, f in vars(m).items() if n.startswith("test_")}
 
 
 def one(name):

@@ -164,24 +164,41 @@ class Noodling:
     def __init__(self, tell):
         self.tell, self.board, self.lock, self.thinking, self.open = tell, None, threading.RLock(), "", False
 
-    def start(self, again=None):
-        from . import keyboard, noodle_screen
+    def start(self, again=None, over=None):
+        from . import jam, keyboard, noodle_screen
         from .cli import claim
         from .midi import Keyboard
         from .synth import Engine
 
         keyboard.show = noodle_screen.show = lambda *_: None  # nothing goes to the terminal
         with self.lock:
-            if self.board:
+            if self.board and not over:
                 return
+            if self.board:
+                if self.board.mode == "recording":
+                    raise Wrong("Stop recording first.")
+                self.close()
             if again:
                 folder = takes() / Path(again).name
-                if not (folder / "noodle.json").exists():
+                if not any((folder / f).exists() for f in ("noodle.json", "jam.json")):
                     raise Wrong("That noodle is gone.")
+            elif over:
+                path, title, e = find(str(over["ref"]))
+                mute = [int(v) for v in over.get("mute") or []]
+                folder = claim(takes() / (datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + (library.slug(title)[:30] or "song") + "-jam"))
+                try:
+                    jam.prepare(folder, path, title, over["from"], over.get("to"), str(over.get("name") or "this bit")[:40], mute, over.get("source") if over.get("source") in ("keys", "guitar", "voice") else "keys")
+                    ask = json.loads((folder / "request.json").read_text())
+                    (folder / "request.json").write_text(json.dumps(ask | {"entry": e["name"] if e else None, "ref": str(over["ref"])}, indent=1))
+                except ValueError as error:
+                    for f in folder.iterdir():
+                        f.unlink()
+                    folder.rmdir()
+                    raise Wrong(str(error)) from None
             else:
                 folder = claim(takes() / (datetime.now().strftime("%Y%m%d-%H%M%S") + "-noodle"))
                 (folder / "request.json").write_text(json.dumps({"kind": "noodle", "name": "noodle", "bpm": 100, "fixed_bpm": None, "speed": 6, "beat": 4, "bars": 4, "sound": None, "with": "keys", "title": "Noodle"}, indent=1))
-            board = noodle_screen.Noodle(folder)
+            board = (jam.Jam if (folder / "lead.wav").exists() else noodle_screen.Noodle)(folder)
             board.think = self._think
             board.engine, board.holds = Engine(), True
             board.prepare()
@@ -200,7 +217,7 @@ class Noodling:
                 if self.board is not board:
                     return
                 board.struck()
-                if board.mode == "recording" and time.monotonic() - board.began > 900:
+                if board.mode == "recording" and (time.monotonic() - board.began > 900 or hasattr(board, "over_now") and board.over_now()):
                     self._do("stop", {})
                 s = self.state(locked=True)
             key = json.dumps({k: v for k, v in s.items() if k not in ("tune",)})
@@ -215,6 +232,10 @@ class Noodling:
             return {"open": False, "earlier": earlier()}
         t, out = b.tune, {"open": True, "folder": b.folder.name, "mode": b.mode, "source": b.source, "message": b.message, "thinking": self.thinking, "sound": b.instrument.name, "sounds": [s.name for s in b.sounds],
                           "midi": b.keyboard.name if b.keyboard else None, "takes": len(b.used), "octave": b.octave, "down": sorted(set(b.held.values()) | b.down | b.ringing)}
+        if hasattr(b, "all"):
+            out["jam"] = {"title": b.ask["title"], "section": b.ask["section"], "bars": round(b.length / 16, 2), "ref": b.ask.get("ref"), "from": b.ask["from"], "to": b.ask["to"], "rounds": len(b.all), "free": b.free, "tunes": [t["label"] for t in b.tunes]}
+            if b.mode == "recording":
+                out["jam"]["round"], out["jam"]["through"] = (lambda k, x: (k, round(x, 3)))(*b.place())
         if b.mode == "recording":
             out |= {"seconds": round(time.monotonic() - b.began, 1), "heard": len(b.played) + len(b.playing), "level": round(float(np.max(b.rec.level)), 3) if b.rec else None}
         if t:
@@ -226,7 +247,7 @@ class Noodling:
 
     def do(self, what, ask):
         if what == "open":
-            self.start(ask.get("again"))
+            self.start(ask.get("again"), ask.get("over") if isinstance(ask.get("over"), dict) else None)
             return self.state()
         if not self.board:
             raise Wrong("Open the noodle first.")
@@ -239,6 +260,8 @@ class Noodling:
 
     def _do(self, what, ask):
         b, now = self.board, time.monotonic()
+        if not b:
+            raise Wrong("That noodle is closed already.")
         press = lambda name, **more: b.handle(Key("press", name, now, **more))
         if what == "key":  # the computer's own keys, as a piano
             from .typing_keys import LAYOUTS
@@ -270,7 +293,11 @@ class Noodling:
             b.prepare()
             if b.mode == "listening":
                 b.hear()
-        elif what == "bpm" and b.tune:
+        elif what == "which" and 0 <= int(ask["which"]) < len(b.tunes):
+            b.which, b.spot = int(ask["which"]), None
+            b.save()
+            b.hear()
+        elif what == "bpm" and b.tune and not hasattr(b, "all"):
             b.tune["bpm"] = float(min(200, max(40, round(float(ask["bpm"])))))
             b.save()
             b.hear()
@@ -294,6 +321,8 @@ class Noodling:
 
     def _keep(self, ask):
         b = self.board
+        if hasattr(b, "all"):
+            return self._keep_jam(ask)
         title = free(" ".join(str(ask.get("title") or "").split())[:60] or f"Noodle {datetime.now():%b %-d %H:%M}")
         b.ask["name"] = library.slug(title) or "noodle"
         out = b.finish()
@@ -307,6 +336,32 @@ class Noodling:
         add_talk("event", f'kept the noodle "{title}"', ref=f"lib:{e['name']}:0", file=out["song"], take=b.folder.name, unsure=[f"row {s['row']}: {s['notes']}" for s in unsure])
         return {"kept": e["name"], "open": False}
 
+    def _keep_jam(self, ask):
+        """The part goes into the song, as its next version; over an idea that is not in the library, as a new song there."""
+        b, replace = self.board, [int(v) for v in ask.get("replace") or []]
+        self._think("Putting it in the song...")
+        where = b.ask["section"]
+        try:
+            path, out = b.into_song(f"{library.slug(b.ask['title'])[:40] or 'song'}-with-{b.source}", replace)
+        except ValueError as error:
+            raise Wrong(str(error)) from None
+        (b.folder / "outcome.json").write_text(json.dumps(out))
+        said = f"The player's own part on {out['result']['sounds'][0]['name']} over {where}" + (f", in place of track {', '.join(map(str, replace))}" if replace else "") + "."
+        with library.alone():
+            if b.ask.get("entry"):
+                e = library.get(b.ask["entry"])
+                if not e.get("versions"):  # an idea kept as a clip: the clip is where it began
+                    library.add_version(e, library.current(e), "As it was kept.")
+            else:
+                e = library.add("song", free(f"{b.ask['title']} {datetime.now():%b %-d}"), tags=["noodle"])
+                library.add_version(e, b.ask["over"], "Before the player's part.")
+            library.add_version(e, path, said)
+            library.save(e)
+        unsure = [s for s in out["result"]["noodle"]["spots"] if not s["settled"]]
+        self.close()
+        add_talk("event", f'played a part over "{where}" of {e["title"]} and kept it', ref=f"lib:{e['name']}:0", file=library.short(path), take=b.folder.name, replaced=replace, unsure=[f"row {s['row']}: {s['notes']}" for s in unsure])
+        return {"kept": e["name"], "open": False, "jam": True}
+
     def close(self):
         with self.lock:
             b, self.board, self.open = self.board, None, False
@@ -316,16 +371,20 @@ class Noodling:
                     if q:
                         q()
                 if not b.used:  # nothing was ever played: leave no empty folder behind
-                    for f in b.folder.glob("*.json"):
-                        f.unlink()
+                    for f in [*b.folder.glob("*.json"), *(b.folder / n for n in ("song.wav", "lead.wav", "track.wav"))]:
+                        f.unlink(missing_ok=True)
                     b.folder.rmdir() if not any(b.folder.iterdir()) else None
         return {"open": False, "earlier": earlier()}
 
 
+def title(folder):
+    return json.loads((folder / "request.json").read_text())["title"]
+
+
 def earlier():
     """Noodles from before, newest first."""
-    found = sorted(takes().glob("*/noodle.json"), reverse=True)[:12]
-    return [{"take": p.parent.name, "when": f"{p.parent.name[6:8]}/{p.parent.name[4:6]} {p.parent.name[9:11]}:{p.parent.name[11:13]}"} for p in found if json.loads(p.read_text()).get("notes")]
+    found = sorted([*takes().glob("*/noodle.json"), *takes().glob("*/jam.json")], key=lambda p: p.parent.name, reverse=True)[:12]
+    return [{"take": p.parent.name, "when": f"{p.parent.name[6:8]}/{p.parent.name[4:6]} {p.parent.name[9:11]}:{p.parent.name[11:13]}" + (f", {title(p.parent)}" if p.name == "jam.json" else "")} for p in found if (q := json.loads(p.read_text())).get("notes") or q.get("rounds")]
 
 
 def free(title):
@@ -383,7 +442,7 @@ class Studio:
 
     def song(self, ref):
         path, title, e = find(ref)
-        out = picture(path) | {"ref": ref, "title": title, "file": library.short(path)}
+        out = picture(path) | {"ref": ref, "title": title, "file": library.short(path), "sections": library.parts(e, path)}
         if e:
             out |= {"entry": e["name"], "kind": e["kind"], "stage": e.get("stage"), "key": e.get("key"), "star": STAR in e.get("tags", []), "notes": library.notes(e).split("\n", 1)[-1].strip(),
                     "versions": [{"n": i, "file": Path(v["file"]).name, "note": v.get("note", ""), "added": v.get("added")} for i, v in enumerate(e.get("versions", []), 1)]}
@@ -465,6 +524,12 @@ class Studio:
             elif what == "note" and text:
                 library.note(e, text + (f" ({ask['where']})" if ask.get("where") else ""), own=True)
                 add_talk("event", f'noted on {e["title"]}: "{text}"', ref=f"lib:{e['name']}:0")
+            elif what == "sections":
+                path, new = find(str(ask["ref"]))[0], [[int(p), int(r), str(name)] for p, r, name in ask["sections"]]
+                if len(new) > 100:
+                    raise Wrong("That is too many sections.")
+                library.save(library.set_parts(e, path, new))
+                add_talk("event", f"changed the sections of {e['title']}", ref=f"lib:{e['name']}:0", sections=[f"{int(q['at']) // 60}:{q['at'] % 60:04.1f} {q['name']}" for q in library.parts(e, path)])
             elif what == "rename" and text:
                 e["title"] = text[:60]
                 library.save(e)
@@ -476,7 +541,7 @@ class Studio:
         if not text:
             raise Wrong("Nothing to send.")
         about = ask.get("about") if isinstance(ask.get("about"), dict) else {}
-        about = {k: about[k] for k in ("ref", "title", "file", "from", "to", "rows", "voice", "muted", "view") if about.get(k) not in (None, "", [])}
+        about = {k: about[k] for k in ("ref", "title", "file", "section", "from", "to", "rows", "voice", "muted", "view") if about.get(k) not in (None, "", [])}
         add_talk("player", text, about=about)  # _watch passes it on
         return {"ok": True}
 

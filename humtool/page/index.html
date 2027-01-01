@@ -25,6 +25,7 @@
     </header>
     <div id="score">
       <div id="voices"></div>
+      <div id="strip" role="group" aria-label="Sections"></div>
       <div id="paper">
         <canvas id="notes"></canvas>
         <div id="marked" hidden></div>
@@ -35,9 +36,18 @@
     <footer>
       <button id="play" disabled>Play</button>
       <output id="clock">0:00</output>
-      <button id="loop" class="quiet" aria-pressed="false" hidden>Loop this bit</button>
-      <button id="unmark" class="quiet" hidden>Clear</button>
-      <span id="hint">Click to jump. Drag to mark a bit, then ask about it. Click a track to mute it, double-click to hear it alone.</span>
+      <span id="chosen"></span>
+      <div id="tools" hidden>
+        <button id="loop" class="quiet" aria-pressed="false">Loop</button>
+        <button id="over" class="quiet">Noodle over it</button>
+        <button id="rename" class="quiet">Rename</button>
+        <button id="split" class="quiet" title="Cut this section in two where the white line is">Split at the line</button>
+        <button id="join" class="quiet" title="Make this section part of the one before it">Join to the one before</button>
+        <button id="makesection" class="quiet">Make it a section</button>
+        <button id="unmark" class="quiet">Clear</button>
+      </div>
+      <button id="undo" class="quiet" hidden>Undo</button>
+      <span id="hint">Click a section to work with it, double-click to rename it. Drag across the notes to mark any other bit. Click a track to mute it, double-click to hear it alone.</span>
     </footer>
   </section>
 

@@ -41,7 +41,7 @@ $('search').addEventListener('input', drawShelf);
 // --- the song on the stage ---
 const sound = new Audio();
 sound.preload = 'auto';
-const now = {song: null, muted: new Set(), from: null, to: null, loop: false, want: 0};
+const now = {song: null, muted: new Set(), from: null, to: null, section: null, loop: false, want: 0};
 const source = () => `/audio?ref=${encodeURIComponent(now.song.ref)}&mute=${[...now.muted].join(',')}`;
 const load = (at, play) => {  // the same moment in another version, or with other tracks silent
   const turn = ++now.want;
@@ -57,7 +57,7 @@ const open = quietly(async (ref, {play = false, at = 0, keep = false} = {}) => {
   const song = await call(`/api/song?ref=${encodeURIComponent(ref)}`);
   song.voices = song.voices.filter(v => v.notes.length);
   now.song = song;
-  if (!keep) { now.muted.clear(); mark(null, null); }
+  if (!keep) { now.muted.clear(); before = null; mark(null, null); } else if (now.section !== null) pick(Math.min(now.section, song.sections.length - 1), false);
   $('play').disabled = false; $('tip').hidden = true; $('head').hidden = false;
   drawStage(); drawShelf(); drawAbout(); drawCards();
   load(at, play);
@@ -73,7 +73,7 @@ const drawStage = () => {
     const b = h('button', {className: now.muted.has(v.voice) ? 'off' : '', title: v.sounds.join(', '), 'aria-pressed': now.muted.has(v.voice), onclick: () => mute(v.voice), ondblclick: () => alone(v.voice)}, (v.sounds[0] || '').split(': ')[0]);
     b.style.setProperty('--c', COLOURS[(v.voice - 1) % COLOURS.length]); b.removeAttribute('aria-pressed'); return b;
   }));
-  paint(); aboutWhat();
+  drawStrip(); paint(); aboutWhat();
 };
 let muteTimer;
 const remix = () => { drawStage(); clearTimeout(muteTimer); muteTimer = setTimeout(() => load(sound.currentTime, !sound.paused), 260); };
@@ -107,10 +107,88 @@ new ResizeObserver(() => { paint(); showMark(); }).observe($('paper'));
 
 const showMark = () => {
   const s = now.song, on = s && now.from !== null;
-  $('marked').hidden = $('loop').hidden = $('unmark').hidden = !on;
+  $('marked').hidden = $('tools').hidden = !on;
+  $('chosen').textContent = on ? `${now.section !== null ? `${s.sections[now.section]?.name}, ` : ''}${clock(now.from)} to ${clock(now.to)}` : '';
+  const whole = now.section !== null, mine = !!s?.entry;
+  $('rename').hidden = !whole || !mine; $('split').hidden = !whole || !mine; $('join').hidden = !whole || !mine || now.section === 0; $('makesection').hidden = whole || !mine;
+  $('undo').hidden = !before;
   if (on) { const w = $('paper').clientWidth / s.seconds; $('marked').style.left = `${now.from * w}px`; $('marked').style.width = `${(now.to - now.from) * w}px`; }
 };
-const mark = (a, b) => { now.from = a; now.to = b; if (a === null) { now.loop = false; $('loop').setAttribute('aria-pressed', false); } showMark(); aboutWhat(); };
+const mark = (a, b, section = null) => {
+  now.from = a; now.to = b; now.section = section;
+  if (a === null) { now.loop = false; $('loop').setAttribute('aria-pressed', false); }
+  [...$('strip').children].forEach((q, i) => q.tagName === 'BUTTON' && q.setAttribute('aria-pressed', i === section));
+  showMark(); aboutWhat();
+};
+
+// Sections: names of the player's own, apart from the moods. What is changed here goes to the library as one list.
+let before = null, saving = 0;
+const place = t => now.song.rows.reduce((a, b) => Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a);  // the nearest beat
+const pick = (i, jump = true) => { const q = now.song.sections[i]; if (!q) return; mark(q.at, q.end, i); if (jump) sound.currentTime = q.at; };
+const drawStrip = () => {
+  const s = now.song;
+  if ($('strip').querySelector('input')) return;  // a name is being typed
+  $('strip').replaceChildren(...s.sections.map((q, i) => {
+    const moods = [...new Set(s.moods.filter((m, k) => m.at < q.end - .01 && (s.moods[k + 1]?.at ?? s.seconds) > q.at + .01).map(m => m.mood))].join(', ');
+    const b = h('button', {title: `${q.name}, ${clock(q.at)} to ${clock(q.end)}${moods ? `. Mood: ${moods}` : ''}`, 'aria-pressed': now.section === i, onclick: () => pick(i), ondblclick: () => rename(i)}, q.name);
+    b.style.left = `${q.at / s.seconds * 100}%`; b.style.width = `calc(${(q.end - q.at) / s.seconds * 100}% - 2px)`;
+    return b;
+  }));
+};
+const saveSections = quietly(async (list, chosen = null) => {  // list: [[position, row, name]]
+  const s = now.song, was = s.sections[0]?.named ? s.sections.map(q => [q.position, q.row, q.name]) : [];
+  before = {entry: s.entry, list: was};
+  if (list.length) {  // shown at once; the library follows
+    const when = (p, r) => s.sections.find(q => q.position === p && q.row === r)?.at ?? s.rows.find(q => q[1] === p && q[3] === r)?.[0];
+    const fresh = list.map(([position, row, name]) => ({position, row, name, named: true, at: when(position, row)})).sort((a, b) => a.at - b.at);
+    fresh.forEach((q, i) => q.end = fresh[i + 1]?.at ?? s.seconds);
+    s.sections = fresh; drawStrip();
+    const i = chosen ? fresh.findIndex(q => q.position === chosen[0] && q.row === chosen[1]) : -1;
+    i >= 0 ? pick(i, false) : mark(null, null);
+  } else mark(null, null);
+  saving++;
+  try { await call('/api/change', {name: s.entry, ref: s.ref, do: 'sections', sections: list}); } finally { saving--; refresh(); }
+});
+const listed = () => now.song.sections.map(q => [q.position, q.row, q.name]);
+const rename = i => {
+  const s = now.song, q = s.sections[i], b = $('strip').children[i];
+  if (!s.entry) return oops('Keep this idea first, then you can name its sections.');
+  if (!b || b.tagName !== 'BUTTON') return;
+  pick(i, false);
+  const name = h('input', {value: q.name, maxLength: 40, 'aria-label': 'Name of this section'}); let done = false;
+  name.style.left = `min(${q.at / s.seconds * 100}%, calc(100% - 170px))`; name.style.width = b.style.width;
+  const end = keep => {
+    if (done) return; done = true;
+    const text = name.value.trim(); name.replaceWith(b);
+    if (keep && text && text !== q.name) { const list = listed(); list[i][2] = text; saveSections(list, list[i]); }
+  };
+  name.onkeydown = e => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); };
+  name.onblur = () => end(true);
+  b.replaceWith(name); name.focus(); name.select();
+};
+$('rename').onclick = () => rename(now.section);
+$('split').onclick = async () => {
+  const q = now.song.sections[now.section], [, position, , row] = place(sound.currentTime);
+  if (sound.currentTime <= q.at || sound.currentTime >= q.end || listed().some(k => k[0] === position && k[1] === row)) return oops('Click inside this section where you want to cut it, then split.');
+  const list = listed(), fresh = [position, row, `${q.name} 2`]; list.push(fresh);
+  saveSections(list, fresh); rename(now.section ?? -1);
+};
+$('join').onclick = () => { const list = listed(), i = now.section; list.splice(i, 1); saveSections(list, list[i - 1]); };
+$('makesection').onclick = async () => {
+  const s = now.song, a = place(now.from), b = place(now.to), list = listed(), same = (k, p) => k[0] === p[1] && k[1] === p[3];
+  if (a === b) return oops('Mark a bit more than that.');
+  const last = s.seconds - now.to < .4, within = s.sections.filter(q => q.at <= b[0] + .01).pop();
+  const keep = list.filter((k, i) => same(k, a) ? false : s.sections[i].at < a[0] || s.sections[i].at > b[0] - .01), fresh = [a[1], a[3], 'New section'];
+  keep.push(fresh); if (!last && !keep.some(k => same(k, b))) keep.push([b[1], b[3], within.at < a[0] ? `${within.name} (rest)` : within.name]);
+  saveSections(keep, fresh);
+  if (now.section !== null) rename(now.section);
+};
+$('undo').onclick = async () => { const back = before; if (!back || back.entry !== now.song?.entry) return; const done = saveSections(back.list); before = null; showMark(); await done; before = null; showMark(); };
+const over = () => {
+  const s = now.song, a = now.section === null ? place(now.from) : null, b = now.section === null ? place(now.to) : null, q = now.section === null ? null : s.sections[now.section], next = q && s.sections[now.section + 1];
+  return {ref: s.ref, name: q ? q.name : `${clock(now.from)} to ${clock(now.to)}`, mute: [...now.muted], from: q ? [q.position, q.row] : [a[1], a[3]], to: q ? (next ? [next.position, next.row] : null) : s.seconds - now.to < .4 ? null : [b[1], b[3]]};
+};
+$('over').onclick = quietly(async () => { const ask = over(); sound.pause(); $('over').disabled = true; try { nood = await call('/api/noodle', {do: 'open', over: {...ask, source: nood.source}}); shape = ''; show('noodle', true); } finally { $('over').disabled = false; } });
 let drag = null;
 const when = e => { const r = $('paper').getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * now.song.seconds; };
 $('paper').addEventListener('pointerdown', e => { if (!now.song) return; drag = {x: e.clientX, t: when(e), far: false}; $('paper').setPointerCapture(e.pointerId); });
@@ -134,10 +212,10 @@ const tick = () => {
 
 // --- tabs ---
 let tab = 'about';
-const show = name => {
+const show = (name, fresh = false) => {
   tab = name; document.body.dataset.tab = name;
   for (const b of $('tabs').children) { const on = b.dataset.tab === name; b.setAttribute('aria-selected', on); $(b.dataset.tab).hidden = !on; }
-  if (name === 'ideas') loadIdeas(); if (name === 'noodle') loadNoodle();
+  if (name === 'ideas') loadIdeas(); if (name === 'noodle') fresh ? drawNoodle() : loadNoodle();
   aboutWhat();
 };
 $('tabs').onclick = e => e.target.dataset.tab && show(e.target.dataset.tab);
@@ -157,9 +235,9 @@ $('noteform').onsubmit = quietly(async e => {
 const refresh = quietly(async () => {  // the song changed in the library: show its news, and leave the sound alone unless it has a new version
   if (!now.song?.entry) return;
   const was = now.song, s = await call(`/api/song?ref=${encodeURIComponent(was.ref)}`);
-  if (now.song !== was) return;
+  if (now.song !== was || saving) return;  // newer changes are on their way
   if (s.file !== was.file) open(was.ref, {play: !sound.paused, at: sound.currentTime, keep: true});
-  else { s.voices = was.voices; now.song = s; drawStage(); drawAbout(); }
+  else { s.voices = was.voices; now.song = s; drawStage(); if (now.section !== null) pick(Math.min(now.section, s.sections.length - 1), false); drawAbout(); }
 });
 
 // --- ideas ---
@@ -193,20 +271,22 @@ $('ideaform').onsubmit = quietly(async e => { e.preventDefault(); await call('/a
 
 // --- noodle ---
 let nood = {open: false, earlier: []}, shape = '', typing = true;
-const noodle = quietly(async (what, more = {}) => { sound.pause(); const s = await call('/api/noodle', {do: what, ...more}); if (s.kept) { nood = s; drawNoodle(); show('about'); open(`lib:${s.kept}:0`, {play: true}); } else { nood = s; drawNoodle(); } });
+const noodle = quietly(async (what, more = {}) => { sound.pause(); const s = await call('/api/noodle', {do: what, ...more}); if (s.kept) { const back = nood.jam, i = now.section; nood = s; drawNoodle(); show('about'); await open(`lib:${s.kept}:0`, {play: true, at: back && now.from !== null ? now.from : 0}); if (back && i !== null) pick(i); } else { nood = s; drawNoodle(); } });
 const loadNoodle = quietly(async () => { nood = await call('/api/noodle'); drawNoodle(); });
 const SOURCES = [['keys', 'Keyboard'], ['guitar', 'Guitar'], ['voice', 'Voice']];
 const drawNoodle = () => {
   if (tab !== 'noodle') return;
-  const live = nood.mode === 'recording', quick = JSON.stringify({...nood, seconds: 0, heard: 0, level: 0, down: 0});
+  const live = nood.mode === 'recording', quick = JSON.stringify({...nood, seconds: 0, heard: 0, level: 0, down: 0, jam: nood.jam && {...nood.jam, round: 0, through: 0}});
   if (quick !== shape || !$('noodle').firstChild) {
     if (document.activeElement?.closest('#noodle')?.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && nood.open) { /* keep what is being typed */ }
-    const typed = $('keepname')?.value || '';
+    const typed = $('keepname')?.value || '', chosen = $('where')?.value;
     shape = quick; $('noodle').replaceChildren(...build());
     if ($('keepname')) $('keepname').value = typed;
+    if ($('where') && chosen !== undefined) $('where').value = chosen;
     roll();
   }
   if ($('heard')) $('heard').textContent = `${clock(nood.seconds || 0)}` + (nood.source === 'keys' ? `, ${nood.heard} notes` : '');
+  if ($('rounds') && nood.jam) { const j = nood.jam; $('rounds').style.setProperty('--w', `${j.round < 0 ? 0 : (j.through || 0) * 100}%`); $('roundname').textContent = j.round < 0 ? 'Get ready…' : `Round ${j.round + 1}`; }
   if ($('meter')) $('meter').firstChild.style.width = `${Math.min(100, (nood.level || 0) * 140)}%`;
   if ($('down')) $('down').textContent = nood.down?.length ? `${nood.down.length} key${nood.down.length > 1 ? 's' : ''} down` : '';
 };
@@ -216,23 +296,29 @@ const build = () => {
     h('div', {className: 'row'}, h('button', {id: 'rec', style: 'margin-top:14px', onclick: () => noodle('open')}, 'Let’s noodle')),
     s.earlier?.length ? h('div', {className: 'row'}, h('span', {className: 'soft'}, 'Or go on with an earlier one:'), ...s.earlier.slice(0, 5).map(q => b(q.when, 'open', {again: q.take}))) : null].filter(Boolean);
   if (s.thinking) return [h('h3', {}, s.thinking), h('p', {className: 'soft'}, 'This takes a few seconds.')];
-  if (s.mode === 'recording') return [h('h3', {}, 'I’m listening'), h('div', {className: 'row'}, h('button', {id: 'rec', className: 'live', onclick: () => noodle('stop')}, 'Done, work it out'), h('output', {id: 'heard'}), s.source !== 'keys' ? h('div', {id: 'meter'}, h('i')) : null, h('span', {id: 'down', className: 'soft'}), b('Throw this away', 'drop')),
-    h('p', {className: 'soft'}, 'Start over whenever you like. SPACE stops.')];
-  const t = s.tune, out = [h('div', {className: 'row'}, h('button', {id: 'rec', onclick: () => noodle('record')}, t ? 'Play it some more' : 'Start recording'),
+  if (s.mode === 'recording') return [s.jam ? h('h3', {id: 'roundname'}, 'Get ready…') : h('h3', {}, 'I’m listening'), s.jam ? h('div', {id: 'rounds'}, h('i')) : null, h('div', {className: 'row'}, h('button', {id: 'rec', className: 'live', onclick: () => noodle('stop')}, 'Done, work it out'), h('output', {id: 'heard'}), s.source !== 'keys' ? h('div', {id: 'meter'}, h('i')) : null, h('span', {id: 'down', className: 'soft'}), b('Throw this away', 'drop')),
+    h('p', {className: 'soft'}, s.jam ? 'It goes round and round. Try the same idea a few times, and I’ll keep what you meant. SPACE stops.' : 'Start over whenever you like. SPACE stops.')].filter(Boolean);
+  const t = s.tune, out = [s.jam ? h('h3', {}, `Over “${s.jam.section}” of ${s.jam.title}`) : null, h('div', {className: 'row'}, h('button', {id: 'rec', onclick: () => noodle('record')}, t ? 'Play it some more' : 'Start recording'),
     ...SOURCES.map(([k, name]) => b(name, 'source', {source: k}, {'aria-pressed': s.source === k})),
     h('select', {'aria-label': 'Sound', onchange: e => noodle('sound', {name: e.target.value})}, ...s.sounds.map(q => h('option', {selected: q === s.sound}, q))), b('Close', 'close')),
     h('p', {className: 'soft'}, s.source === 'keys' ? (s.midi ? `Hearing ${s.midi}. ` : 'No MIDI keyboard plugged in. ') + 'The computer’s own keys play too: Z to M is the low octave, Q to U the high one.' : 'Close to the mic, one note at a time. Use headphones.')];
   if (s.message) out.push(h('p', {}, s.message));
   if (t) {
     const unsure = Object.values(t.spots).filter(q => q.unsure).length, name = h('input', {id: 'keepname', placeholder: 'Give it a name'});
-    out.push(h('h3', {style: 'margin-top:12px'}, `You went round about ${t.times} time${t.times === 1 ? '' : 's'}.`), h('p', {className: 'soft', style: 'margin-bottom:10px'}, unsure ? `${unsure} spot${unsure > 1 ? 's' : ''} I’m not sure of, drawn in red. Click one to choose what you meant.` : 'I’m fairly sure of all of it.'),
+    out.push(s.jam ? h('div', {className: 'row', style: 'margin-top:12px'}, ...s.jam.tunes.map((q, i) => b(q, 'which', {which: i}, {'aria-pressed': i === t.which}))) : h('h3', {style: 'margin-top:12px'}, `You went round about ${t.times} time${t.times === 1 ? '' : 's'}.`), h('p', {className: 'soft', style: 'margin-bottom:10px'}, unsure ? `${unsure} spot${unsure > 1 ? 's' : ''} I’m not sure of, drawn in red. Click one to choose what you meant.` : 'I’m fairly sure of all of it.'),
       h('canvas', {id: 'roll', onclick: pickSpot}),
       t.spot !== null && t.spots[t.spot] ? h('div', {className: 'row ways'}, h('span', {}, `Beat ${t.spots[t.spot].beat}:`), ...t.spots[t.spot].ways.map((w, i) => b(w, 'pick', {spot: t.spot, way: i}, {'aria-pressed': i === t.spots[t.spot].pick}))) : null,
-      h('div', {className: 'row'}, s.mode === 'listening' ? b('Stop', 'stop') : h('button', {onclick: () => noodle('hear')}, 'Hear it tidied'), b('Hear it as I played it', 'own'), b('Slower', 'bpm', {bpm: t.bpm - 4}), h('output', {}, `${t.bpm} BPM`), b('Faster', 'bpm', {bpm: t.bpm + 4}),
-        t.slows ? b(t.straight ? 'Put my slowing down back' : 'Keep the tempo even', 'straight') : null, t.of > 1 ? b(`Another tune (${t.which + 1} of ${t.of})`, 'other') : null),
-      h('form', {onsubmit: e => { e.preventDefault(); noodle('keep', {title: name.value}); }}, name, h('button', {}, 'Keep it')));
+      h('div', {className: 'row'}, s.mode === 'listening' ? b('Stop', 'stop') : h('button', {onclick: () => noodle('hear')}, 'Hear it tidied'), b('Hear it as I played it', 'own'), ...(s.jam ? [] : [b('Slower', 'bpm', {bpm: t.bpm - 4}), h('output', {}, `${t.bpm} BPM`), b('Faster', 'bpm', {bpm: t.bpm + 4})]),
+        t.slows ? b(t.straight ? 'Put my slowing down back' : 'Keep the tempo even', 'straight') : null, t.of > 1 && !s.jam ? b(`Another tune (${t.which + 1} of ${t.of})`, 'other') : null),
+      s.jam ? keepJam(s) : h('form', {onsubmit: e => { e.preventDefault(); noodle('keep', {title: name.value}); }}, name, h('button', {}, 'Keep it')));
   }
   return out.filter(Boolean);
+};
+const keepJam = s => {  // where the part goes: on a free track, or in place of one
+  const mine = now.song && now.song.ref === s.jam.ref, names = mine ? now.song.voices : [];
+  const where = h('select', {id: 'where', 'aria-label': 'Where it goes'}, s.jam.free ? h('option', {value: ''}, 'On a free track') : h('option', {value: ''}, 'Choose a track to replace'), ...names.map(v => h('option', {value: v.voice, selected: now.muted.has(v.voice) && now.muted.size === 1}, `Instead of ${v.sounds[0].split(': ')[0]} (track ${v.voice})`)),
+    now.muted.size > 1 && mine ? h('option', {value: [...now.muted].join(','), selected: true}, 'Instead of all the muted tracks') : null);
+  return h('form', {onsubmit: e => { e.preventDefault(); if (!s.jam.free && !where.value) return oops('Every track is busy in this section. Choose which one your part should replace.'); noodle('keep', {replace: where.value ? where.value.split(',').map(Number) : []}); }}, where, h('button', {}, 'Put it in the song'));
 };
 const roll = () => {
   const c = $('roll'), t = nood.tune; if (!c || !t) return;
@@ -256,6 +342,8 @@ addEventListener('keydown', e => {
   if (e.key === ' ') {
     e.preventDefault(); if (e.repeat) return;
     if (tab === 'noodle' && nood.open && !nood.thinking) noodle(nood.mode === 'recording' ? 'stop' : 'record'); else if (tab !== 'noodle') toggle();
+  } else if (tab !== 'noodle' && now.song && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    e.preventDefault(); const n = now.song.sections.length, i = now.section ?? now.song.sections.findIndex(q => sound.currentTime < q.end); pick((i + (now.section === null ? 0 : e.key === 'ArrowRight' ? 1 : -1) + n) % n);
   } else if (tab === 'noodle' && nood.open && nood.source === 'keys' && e.key.length === 1 && !e.repeat) {
     const key = e.key.toLowerCase(); pressed.add(key); call('/api/noodle', {do: 'key', key, down: true, shift: e.shiftKey}).catch(() => {});
   }
@@ -268,16 +356,17 @@ const aboutNow = () => {
   const s = now.song, out = {view: {about: 'song'}[tab] || tab}; if (!s) return out;
   Object.assign(out, {ref: s.ref, title: s.title, file: s.file, muted: [...now.muted]});
   if (now.from !== null) {
+    if (now.section !== null) out.section = s.sections[now.section].name;
     out.from = +now.from.toFixed(2); out.to = +now.to.toFixed(2);
     const near = t => s.rows.reduce((a, b) => Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a), a = near(now.from), b = near(now.to);
     out.rows = `position ${a[1]} (pattern ${a[2]}) row ${a[3]} to position ${b[1]} (pattern ${b[2]}) row ${b[3]}`;
   }
   return out;
 };
-const aboutWhat = () => { const a = aboutNow(); $('aboutwhat').textContent = a.title ? `About ${a.title}` + (a.from !== undefined ? `, ${clock(a.from)} to ${clock(a.to)}` : '') : ''; };
+const aboutWhat = () => { const a = aboutNow(); $('aboutwhat').textContent = a.title ? `About ${a.title}` + (a.section ? `, ${a.section}` : '') + (a.from !== undefined ? `, ${clock(a.from)} to ${clock(a.to)}` : '') : ''; };
 const addSaid = q => {
   const end = $('said').scrollHeight - $('said').scrollTop - $('said').clientHeight < 60, a = q.about;
-  $('said').append(h('li', {className: q.who}, q.who === 'event' ? `You ${q.text}` : q.text, a?.title && a.from !== undefined ? h('small', {}, `${a.title}, ${clock(a.from)} to ${clock(a.to)}`) : null));
+  $('said').append(h('li', {className: q.who}, q.who === 'event' ? `You ${q.text}` : q.text, a?.title && a.from !== undefined ? h('small', {}, `${a.title}, ${a.section ? `${a.section}, ` : ''}${clock(a.from)} to ${clock(a.to)}`) : null));
   if (end || q.who === 'player') $('said').scrollTop = 1e9;
 };
 const listening = on => { $('there').textContent = on ? 'Listening' : 'Not listening right now. Messages wait until Claude looks.'; };
