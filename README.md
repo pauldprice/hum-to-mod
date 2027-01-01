@@ -48,4 +48,4 @@ only what `.gitignore` names is ever shared.
 
 ## License
 
-None chosen yet. Until there is one, the usual copyright applies: read it and try it, but ask before you build on it.
+[MIT](LICENSE): use it, change it, share it. The music you make with it is yours.
