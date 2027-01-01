@@ -108,3 +108,27 @@ def test_the_agent_hears_each_thing_once(d):
         web.add_talk("player", "Slower")
         waiting.join(5)
     assert not waiting.is_alive() and [q[:12] for q in out.getvalue().splitlines()] == ["DID: changed", "DID: kept th", "SAYS: Slower"] and heard() == []
+
+
+@scratch
+def test_projects_from_the_page(d):
+    a_song(d)
+    s = web.Studio.__new__(web.Studio)
+    s.tell = lambda *_: None
+    game, album = s.project({"title": " My  Game "})["name"], s.project({"title": "Songs", "type": "album"})["name"]
+    assert library.get(game)["type"] == "game" and library.get(album)["type"] == "album"
+    for wrong in ("", "my game", "Test Song"):
+        try:
+            s.project({"title": wrong})
+            raise AssertionError(wrong)
+        except web.Wrong:
+            pass
+    there = lambda name="test-song": library.get(name).get("projects")
+    s.change({"name": "test-song", "do": "project", "project": game})
+    assert there() == {game: ""}
+    s.change({"name": "test-song", "do": "project", "project": album})
+    assert there() == {album: ""}
+    copy = s.change({"name": "test-song", "ref": "lib:test-song:0", "do": "copy", "project": game})["name"]
+    assert there(copy) == {game: ""} and there() == {album: ""}
+    s.change({"name": "test-song", "do": "project", "project": ""})
+    assert there() is None and {q["name"]: q["projects"] for q in s.library()}[copy] == [(game, "")]

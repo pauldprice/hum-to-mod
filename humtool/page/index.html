@@ -12,9 +12,18 @@
   <h1>hum-to-mod</h1>
   <button id="new" aria-expanded="false" aria-controls="ways">Start something new</button>
   <div id="ways" hidden>
+    <p id="goesinto"></p>
     <button data-way="ideas">From a few words<small>Four short songs to pick from</small></button>
     <button data-way="noodle">By noodling<small>Play or sing, and keep the tune</small></button>
     <button data-way="copy" id="waycopy">From a copy of this song<small>The first one stays as it is</small></button>
+  </div>
+  <div id="where">
+    <select id="project" aria-label="Project"></select>
+    <form id="newproject" hidden>
+      <input id="projectname" maxlength="60" placeholder="Name of the project" aria-label="Name of the project" autocomplete="off">
+      <select id="projecttype" aria-label="Kind of project"><option value="game">Game</option><option value="album">Album</option></select>
+      <button>Add</button>
+    </form>
   </div>
   <input id="search" type="search" placeholder="Search" aria-label="Search the library">
   <nav id="kinds" aria-label="Shelves"></nav>
@@ -28,6 +37,7 @@
       <h2 id="title">Pick a song on the left</h2>
       <input id="newtitle" maxlength="60" aria-label="Name of this song" hidden>
       <p id="facts"></p>
+      <select id="moveto" aria-label="Project of this song" hidden></select>
       <button id="copy" class="quiet" title="Make a new song from this one. This one stays as it is." hidden>Make a copy</button>
       <select id="version" aria-label="Version" hidden></select>
     </header>

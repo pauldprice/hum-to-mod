@@ -27,15 +27,44 @@ const quietly = work => (...a) => Promise.resolve(work(...a)).catch(() => {});
 // --- library ---
 let entries = [], kind = 'song';
 const KINDS = [['song', 'Songs'], ['idea', 'Ideas'], ['theme', 'Themes'], ['voice', 'Voices'], ['star', 'Starred'], ['', 'All']];
+let picked = '', forSong = null;  // the project on the shelf: a name, '' for all music, '-' for what is in none
+try { picked = localStorage.getItem('project') || ''; } catch {}
+const inProject = () => picked && picked !== '-' ? picked : '';
+const projects = () => entries.filter(e => e.kind === 'project').sort((a, b) => a.title.localeCompare(b.title));
+const choose = name => { picked = name; try { localStorage.setItem('project', name); } catch {} $('newproject').hidden = true; forSong = null; drawShelf(); aboutWhat(); };
+const askProject = song => { forSong = song; $('newproject').hidden = false; $('projectname').value = ''; $('projectname').focus(); drawShelf(); };
+const drawProjects = () => {
+  const all = projects(), option = (value, text, selected) => h('option', {value, selected}, text);
+  if (picked && picked !== '-' && !all.some(p => p.name === picked)) picked = '';
+  $('project').replaceChildren(option('', 'All music', !picked), ...all.map(p => option(p.name, p.title, p.name === picked)), option('-', 'In no project', picked === '-'), option('+', 'New project…', false));
+  const title = all.find(p => p.name === inProject())?.title;
+  $('goesinto').textContent = title ? `It goes into ${title}.` : 'It goes into no project. Pick one below first if it belongs to one.';
+  const s = now.song, mine = s?.entry ? Object.keys(s.projects || {}) : [];
+  $('moveto').hidden = !s?.entry;
+  $('moveto').replaceChildren(option('', 'No project', !mine.length), ...(mine.length > 1 ? [option('=', mine.map(n => all.find(p => p.name === n)?.title || n).join(' and '), true)] : []), ...all.map(p => option(p.name, p.title, mine.length === 1 && mine[0] === p.name)), option('+', 'New project…', false));
+};
+const moveSong = quietly(async (entry, to) => {
+  await call('/api/change', {name: entry, do: 'project', project: to});
+  if (now.song?.entry === entry) now.song.projects = to ? {[to]: ''} : {};
+  await loadShelf(); aboutWhat();
+});
+$('project').onchange = e => { if (e.target.value === '+') askProject(null); else choose(e.target.value); };
+$('moveto').onchange = e => { const s = now.song, to = e.target.value; if (to === '+') askProject(s.entry); else if (to !== '=') moveSong(s.entry, to); };
+$('newproject').onsubmit = quietly(async e => {
+  e.preventDefault(); const song = forSong, made = await call('/api/project', {title: $('projectname').value, type: $('projecttype').value});
+  entries = await call('/api/library'); choose(made.name); if (song) moveSong(song, made.name);
+});
+$('projectname').onkeydown = e => { if (e.key === 'Escape') { $('newproject').hidden = true; forSong = null; } };
 const drawShelf = () => {
+  drawProjects();
   $('kinds').replaceChildren(...KINDS.map(([k, name]) => h('button', {'aria-pressed': k === kind, onclick: () => { kind = k; drawShelf(); }}, name)));
   const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = entries.filter(e => (words.length || !kind || (kind === 'star' ? e.star : e.kind === kind)) && words.every(w => JSON.stringify([e.title, e.tags, e.key, e.stage, e.character, e.projects]).toLowerCase().includes(w)));
+  const shown = entries.filter(e => e.kind !== 'project' && (!picked || (picked === '-' ? !e.projects.length : e.projects.some(p => p[0] === picked))) && (words.length || !kind || (kind === 'star' ? e.star : e.kind === kind)) && words.every(w => JSON.stringify([e.title, e.tags, e.key, e.stage, e.character, e.projects]).toLowerCase().includes(w)));
   $('entries').replaceChildren(...shown.map(e => h('li', {}, h('button', {'aria-current': now.song?.entry === e.name, disabled: !e.plays, onclick: () => open(`lib:${e.name}:0`, {play: false})},
     (e.star ? '★ ' : '') + e.title, h('small', {}, [words.length || !kind || kind === 'star' ? e.kind : null, e.stage, e.key, e.seconds && clock(e.seconds)].filter(Boolean).join(', ') || (e.plays ? '' : 'nothing to play yet'))))));
   if (!shown.length) $('entries').append(h('li', {className: 'soft'}, words.length ? 'Nothing found.' : 'Nothing here yet.'));
 };
-const loadShelf = quietly(async () => { entries = await call('/api/library'); drawShelf(); });
+const loadShelf = quietly(async () => { entries = await call('/api/library'); drawShelf(); aboutWhat(); });
 $('search').addEventListener('input', drawShelf);
 
 // --- the song on the stage ---
@@ -218,7 +247,7 @@ const copySong = quietly(async () => {
   const s = now.song; if (!s?.entry) return oops('Pick a song from the library first.');
   sound.pause(); document.body.inert = true; $('title').textContent = 'Making a copy…';  // nothing may land on the first one meanwhile
   let done = false;
-  try { const made = await call('/api/change', {name: s.entry, ref: s.ref, do: 'copy'}); show('about'); await open(`lib:${made.name}:0`); done = now.song?.entry === made.name; }
+  try { const made = await call('/api/change', {name: s.entry, ref: s.ref, do: 'copy', project: inProject()}); show('about'); await open(`lib:${made.name}:0`); done = now.song?.entry === made.name; }
   finally { document.body.inert = false; drawStage(); }
   if (done) nameSong();
 });
@@ -275,7 +304,7 @@ const CHIPS = ['rainy', 'hopeful', 'spooky', 'happy', 'sad', 'angry', 'dreamy', 
 $('chips').append(...CHIPS.map(w => h('button', {className: 'quiet', type: 'button', onclick: () => { $('words').value = [$('words').value.trim(), w].filter(Boolean).join(', '); }}, w)));
 const loadIdeas = quietly(async set => { ideas = await call('/api/ideas' + (set ? `?set=${encodeURIComponent(set)}` : '')); drawCards(); });
 const idea = quietly(async (n, what, more = {}) => {
-  const got = await call('/api/idea', {set: ideas.set, n, do: what, ...more});
+  const got = await call('/api/idea', {set: ideas.set, n, do: what, project: inProject(), ...more});
   if (got.made) { show('about'); open(`lib:${got.made}:0`, {play: true}); } else { ideas = got; drawCards(); }
 });
 const drawCards = () => {
@@ -300,7 +329,7 @@ $('ideaform').onsubmit = quietly(async e => { e.preventDefault(); await call('/a
 
 // --- noodle ---
 let nood = {open: false, earlier: []}, shape = '', typing = true;
-const noodle = quietly(async (what, more = {}) => { sound.pause(); const s = await call('/api/noodle', {do: what, ...more}); if (s.kept) { const back = nood.jam, i = now.section; nood = s; drawNoodle(); show('about'); await open(`lib:${s.kept}:0`, {play: true, at: back && now.from !== null ? now.from : 0}); if (back && i !== null) pick(i); } else { nood = s; drawNoodle(); } });
+const noodle = quietly(async (what, more = {}) => { sound.pause(); const s = await call('/api/noodle', {do: what, ...(what === 'keep' ? {project: inProject()} : {}), ...more}); if (s.kept) { const back = nood.jam, i = now.section; nood = s; drawNoodle(); show('about'); await open(`lib:${s.kept}:0`, {play: true, at: back && now.from !== null ? now.from : 0}); if (back && i !== null) pick(i); } else { nood = s; drawNoodle(); } });
 const loadNoodle = quietly(async () => { nood = await call('/api/noodle'); drawNoodle(); });
 const SOURCES = [['keys', 'Keyboard'], ['guitar', 'Guitar'], ['voice', 'Voice']];
 const drawNoodle = () => {
@@ -384,7 +413,8 @@ addEventListener('blur', () => { for (const key of pressed) call('/api/noodle', 
 
 // --- talking to Claude ---
 const aboutNow = () => {
-  const s = now.song, out = {view: {about: 'song'}[tab] || tab}; if (!s) return out;
+  const s = now.song, out = {view: {about: 'song'}[tab] || tab, project: inProject()}; if (!s) return out;
+  if (s.entry && tab === 'about') out.project = Object.keys(s.projects || {}).join(', ');
   Object.assign(out, {ref: s.ref, title: s.title, file: s.file, muted: [...now.muted]});
   if (now.from !== null) {
     if (now.section !== null) out.section = s.sections[now.section].name;
@@ -394,7 +424,7 @@ const aboutNow = () => {
   }
   return out;
 };
-const aboutWhat = () => { const a = aboutNow(); $('aboutwhat').textContent = a.title ? `About ${a.title}` + (a.section ? `, ${a.section}` : '') + (a.from !== undefined ? `, ${clock(a.from)} to ${clock(a.to)}` : '') : ''; };
+const aboutWhat = () => { const a = aboutNow(); $('aboutwhat').textContent = a.title ? `About ${a.title}` + (a.section ? `, ${a.section}` : '') + (a.from !== undefined ? `, ${clock(a.from)} to ${clock(a.to)}` : '') : ''; if (a.project) $('aboutwhat').textContent += `${a.title ? ' · ' : 'For '}${a.project.split(', ').map(n => projects().find(p => p.name === n)?.title || n).join(', ')}`; };
 const addSaid = q => {
   const end = $('said').scrollHeight - $('said').scrollTop - $('said').clientHeight < 60, a = q.about;
   $('said').append(h('li', {className: q.who}, q.who === 'event' ? `You ${q.text}` : q.text, a?.title && a.from !== undefined ? h('small', {}, `${a.title}, ${a.section ? `${a.section}, ` : ''}${clock(a.from)} to ${clock(a.to)}`) : null));

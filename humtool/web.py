@@ -331,6 +331,7 @@ class Noodling:
             e = library.add("idea", title, tags=["noodle"])
             library.add_version(e, out["song"], "As played in noodle mode, tidied.")
             library.save(e)
+            file_under(e, ask.get("project"))
         unsure = [s for s in out["result"]["noodle"]["spots"] if not s["settled"]]
         self.close()
         add_talk("event", f'kept the noodle "{title}"', ref=f"lib:{e['name']}:0", file=out["song"], take=b.folder.name, unsure=[f"row {s['row']}: {s['notes']}" for s in unsure])
@@ -351,6 +352,7 @@ class Noodling:
             if b.ask.get("entry") and ask.get("copy"):
                 first = library.get(b.ask["entry"])
                 e = library.duplicate(first, b.ask["over"], free(f"{first['title']} copy"))
+                file_under(e, ask.get("project"))
             elif b.ask.get("entry"):
                 e = library.get(b.ask["entry"])
                 if not e.get("versions"):  # an idea kept as a clip: the clip is where it began
@@ -358,6 +360,7 @@ class Noodling:
             else:
                 e = library.add("song", free(f"{b.ask['title']} {datetime.now():%b %-d}"), tags=["noodle"])
                 library.add_version(e, b.ask["over"], "Before the player's part.")
+                file_under(e, ask.get("project"))
             library.add_version(e, path, said)
             library.save(e)
         unsure = [s for s in out["result"]["noodle"]["spots"] if not s["settled"]]
@@ -388,6 +391,13 @@ def earlier():
     """Noodles from before, newest first."""
     found = sorted([*takes().glob("*/noodle.json"), *takes().glob("*/jam.json")], key=lambda p: p.parent.name, reverse=True)[:12]
     return [{"take": p.parent.name, "when": f"{p.parent.name[6:8]}/{p.parent.name[4:6]} {p.parent.name[9:11]}:{p.parent.name[11:13]}" + (f", {title(p.parent)}" if p.name == "jam.json" else "")} for p in found if (q := json.loads(p.read_text())).get("notes") or q.get("rounds")]
+
+
+def file_under(e, project):
+    """Puts a new entry into the project that is picked on the page, if one is."""
+    if project:
+        library.join(e, str(project))
+        library.save(e)
 
 
 def free(title):
@@ -447,7 +457,7 @@ class Studio:
         path, title, e = find(ref)
         out = picture(path) | {"ref": ref, "title": title, "file": library.short(path), "sections": library.parts(e, path)}
         if e:
-            out |= {"entry": e["name"], "kind": e["kind"], "stage": e.get("stage"), "key": e.get("key"), "star": STAR in e.get("tags", []), "notes": library.notes(e).split("\n", 1)[-1].strip(),
+            out |= {"entry": e["name"], "kind": e["kind"], "stage": e.get("stage"), "key": e.get("key"), "star": STAR in e.get("tags", []), "projects": e.get("projects", {}), "notes": library.notes(e).split("\n", 1)[-1].strip(),
                     "versions": [{"n": i, "file": Path(v["file"]).name, "note": v.get("note", ""), "added": v.get("added")} for i, v in enumerate(e.get("versions", []), 1)]}
             out["version"] = int(ref.split(":")[2]) or len(out["versions"])
         return out
@@ -499,6 +509,7 @@ class Studio:
                 raise Wrong("That one is in the library already.")
             with library.alone():
                 title = idea_screen.keep(folder, n)
+                file_under(library.get(library.slug(title)), ask.get("project"))
             add_talk("event", f'kept idea {n} as "{title}"', take=folder.name)
         elif what == "whole":
             words = json.loads((folder / "request.json").read_text()).get("words", "Idea")
@@ -509,6 +520,7 @@ class Studio:
                 e = library.add("song", title, tags=["idea-mode"])
                 library.add_version(e, path, f"Idea {n} of {folder.name} as a whole song.")
                 library.save(e)
+                file_under(e, ask.get("project"))
             add_talk("event", f'made idea {n} into the song "{title}"', ref=f"lib:{e['name']}:0", file=path)
             return {"made": e["name"]}
         return self.ideas(folder.name)
@@ -529,6 +541,7 @@ class Studio:
                 add_talk("event", f'noted on {e["title"]}: "{text}"', ref=f"lib:{e['name']}:0")
             elif what == "copy":
                 new = library.duplicate(e, find(str(ask["ref"]))[0], free(f"{e['title']} copy"))
+                file_under(new, ask.get("project"))
                 add_talk("event", f"made a copy of {e['title']} to play with", ref=f"lib:{new['name']}:0")
                 self.tell("library", None)
                 return {"name": new["name"]}
@@ -538,18 +551,40 @@ class Studio:
                     raise Wrong("That is too many sections.")
                 library.save(library.set_parts(e, path, new))
                 add_talk("event", f"changed the sections of {e['title']}", ref=f"lib:{e['name']}:0", sections=[f"{int(q['at']) // 60}:{q['at'] % 60:04.1f} {q['name']}" for q in library.parts(e, path)])
+            elif what == "project":
+                old, to = e.get("projects", {}), str(ask.get("project") or "")
+                e["projects"] = {k: v for k, v in old.items() if k == to}
+                if to:
+                    library.join(e, to)
+                else:
+                    del e["projects"]
+                library.save(e)
+                add_talk("event", f"moved {e['title']} " + (f"into {library.get(to)['title']}" if to else "out of its project"), ref=f"lib:{e['name']}:0", before=old)
             elif what == "rename" and text:
                 e["title"] = text[:60]
                 library.save(e)
         self.tell("library", None)
         return {"ok": True}
 
+    def project(self, ask):
+        """A new project: a game or an album."""
+        title = " ".join(str(ask.get("title") or "").split())[:60]
+        if not library.slug(title):
+            raise Wrong("Give the project a name.")
+        with library.alone():
+            if any(library.slug(title) in (q["name"], library.slug(q["title"])) for q in library.everything()):
+                raise Wrong("There is something called that in the library already. Pick another name.")
+            e = library.add("project", title, type="album" if ask.get("type") == "album" else "game")
+        add_talk("event", f"started the project {title}")
+        self.tell("library", None)
+        return {"name": e["name"]}
+
     def say(self, ask):
         text = str(ask.get("text", "")).strip()[:4000]
         if not text:
             raise Wrong("Nothing to send.")
         about = ask.get("about") if isinstance(ask.get("about"), dict) else {}
-        about = {k: about[k] for k in ("ref", "title", "file", "section", "from", "to", "rows", "voice", "muted", "view") if about.get(k) not in (None, "", [])}
+        about = {k: about[k] for k in ("ref", "title", "file", "section", "from", "to", "rows", "voice", "muted", "view", "project") if about.get(k) not in (None, "", [])}
         add_talk("player", text, about=about)  # _watch passes it on
         return {"ok": True}
 
@@ -626,7 +661,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             raise Wrong("That is not something I can read.")
         ask, s = json.loads(self.rfile.read(size) or b"{}"), self.studio
-        known = {"/api/say": s.say, "/api/change": s.change, "/api/idea": s.idea, "/api/ideas": lambda a: s.make_ideas(str(a.get("words", "")), a.get("style")) or {"ok": True},
+        known = {"/api/say": s.say, "/api/change": s.change, "/api/project": s.project, "/api/idea": s.idea, "/api/ideas": lambda a: s.make_ideas(str(a.get("words", "")), a.get("style")) or {"ok": True},
                  "/api/noodle": lambda a: s.noodle.do(a.get("do"), a)}
         path = urlsplit(self.path).path
         if path not in known or not isinstance(ask, dict):

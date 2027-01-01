@@ -89,6 +89,8 @@ The player and the agent work side by side. For the agent:
 
 **Sections.** The strip above the notes shows the song's sections. Their names are the player's own and have nothing to do with the moods, which stay in the thin line below. Click one to select it from start to end, then loop it, rename it (or double-click), split it, join it to the one before, or noodle over it; the arrow keys step through them. A dragged mark can become a section too. Until somebody names them, they begin where the mood changes, or else at each place in the order list, as "Part 1", "Part 2". Names belong to the song and stay with its next versions. 
 
+**Projects.** The picker above the list shows one project (a game or an album), all music, or what is in no project; "New project…" makes one. What is started while a project is picked (ideas, noodles, copies) goes into it. The menu beside a song's title moves it to another project. A message from the page says which `project` it is about: go by that, and never put one game's themes or voices into another's music.
+
 **Starting something new.** "Start something new" offers ideas from words, noodling, or a copy of the open song. "Make a copy" makes a new song with a file of its own; the first one stays as it is, and the copy is in no project. A part played over a section can also be kept in a copy. Double-click a title to rename the song. `./hum lib copy NAME "NEW TITLE"` does the same.
 
 From the command line:

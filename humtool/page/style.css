@@ -99,3 +99,6 @@ body[data-tab=noodle] #stage{display:none}body[data-tab=ideas] #score{height:200
 #chosen{font-weight:600;color:var(--shelf)}#chosen:empty{display:none}
 #shelf #new{background:var(--shelfink);color:#fff}#ways{display:grid;gap:6px}#ways[hidden]{display:none}#ways button{background:#fff;color:#2b0f30;border:0;text-align:left}#ways small{display:block;font-weight:400;opacity:.75}#ways button:disabled{opacity:.5}
 #newtitle{font-size:26px;font-weight:800;background:#fff;color:#2b0f30;border:0;max-width:420px}
+#project{width:100%;background:#fff;color:#2b0f30;border-color:transparent;font-weight:700}#newproject{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}#newproject[hidden]{display:none}#newproject input{flex:1 1 100%}#newproject select{flex:1;background:#fff;color:#2b0f30;border-color:transparent}#newproject button{background:var(--shelfink);color:#fff}
+#goesinto{font-size:14px;padding:0 6px}#stage #moveto{max-width:200px}
+#stage #facts{order:9;flex-basis:100%;margin-top:-8px}#stage #moveto{margin-left:auto}
